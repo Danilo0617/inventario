@@ -1,0 +1,53 @@
+<div class="bg-white rounded-lg shadow overflow-hidden border border-gray-200">
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-gray-200">
+      <thead class="bg-gray-50">
+        <tr>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tipo</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Producto</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Medidas</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Almacén</th>
+          <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Cantidad</th>
+        </tr>
+      </thead>
+      <tbody class="bg-white divide-y divide-gray-200">
+        {% for m in movements %}
+        <tr class="hover:bg-gray-50 transition-colors">
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+            {{ format_datetime(m.date) }}
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap">
+            <span class="px-2 py-1 inline-flex items-center gap-1 text-xs leading-5 font-semibold rounded-full {{ 'bg-green-100 text-green-800' if m.type == 'Ingreso' else ('bg-red-100 text-red-800' if m.type == 'Salida' else 'bg-yellow-100 text-yellow-800') }}">
+              {% if m.type == 'Ingreso' %}
+              <i data-lucide="arrow-down-right" class="w-3 h-3"></i>
+              {% else %}
+              <i data-lucide="arrow-up-right" class="w-3 h-3"></i>
+              {% endif %}
+              {{ m.type }}
+            </span>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ m.product_name }}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+            {% if m.height and m.width %}
+              {{ format_number(m.height) }}m x {{ format_number(m.width) }}m
+            {% else %}
+              -
+            {% endif %}
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ m.warehouse }}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-semibold text-gray-900">
+            {{ format_number(m.quantity, 0) }}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" class="px-6 py-10 text-center text-gray-500 italic">
+            No se encontraron registros que coincidan con los filtros.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

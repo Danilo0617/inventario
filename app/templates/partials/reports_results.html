@@ -1,0 +1,192 @@
+{% set tab = active_tab or 'Ingreso' %}
+{% set has_results = is_generated %}
+{% set export_query = "tab=" ~ tab ~ ("&show_all=true" if show_all else ("&start_date=" ~ (start_date or "") ~ "&end_date=" ~ (end_date or ""))) %}
+{% set preview_count = differences|length if tab == 'Diferencia' else movements|length %}
+
+{% if show_all and is_generated %}
+<p class="text-sm text-gray-500 -mt-4 mb-4 flex items-center gap-1">
+  <i data-lucide="check" class="w-3.5 h-3.5 text-green-500"></i>
+  Mostrando todos los registros históricos
+</p>
+{% endif %}
+
+<div class="transition-all duration-300 {{ 'opacity-100' if has_results else 'opacity-60' }}">
+  <div class="border-b border-gray-200 mb-4">
+    <nav class="-mb-px flex space-x-4 overflow-x-auto">
+      <button
+        type="button"
+        onclick="switchReportTab('Ingreso')"
+        class="{{ 'border-green-500 text-green-600' if tab == 'Ingreso' else 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition-colors"
+      >
+        Reporte de Ingresos
+        <span class="py-0.5 px-2 rounded-full text-xs {{ 'bg-green-100 text-green-800' if tab == 'Ingreso' else 'bg-gray-100 text-gray-600' }}">
+          {{ ingreso_count if has_results else '-' }}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onclick="switchReportTab('Salida')"
+        class="{{ 'border-orange-500 text-orange-600' if tab == 'Salida' else 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition-colors"
+      >
+        Reporte de Salidas
+        <span class="py-0.5 px-2 rounded-full text-xs {{ 'bg-orange-100 text-orange-800' if tab == 'Salida' else 'bg-gray-100 text-gray-600' }}">
+          {{ salida_count if has_results else '-' }}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onclick="switchReportTab('Diferencia')"
+        class="{{ 'border-indigo-500 text-indigo-600' if tab == 'Diferencia' else 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition-colors"
+      >
+        <i data-lucide="scale" class="w-4 h-4"></i>
+        Diferencia de Medidas
+      </button>
+    </nav>
+  </div>
+
+  <div class="flex gap-4 mb-4 justify-end">
+    {% if has_results and preview_count > 0 %}
+    <a
+      href="/api/v1/reports/export/excel?{{ export_query }}"
+      class="bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded flex items-center gap-2 text-sm transition-colors shadow-sm"
+    >
+      <i data-lucide="file-down" class="w-4 h-4"></i> Excel
+    </a>
+    <a
+      href="/api/v1/reports/export/pdf?{{ export_query }}"
+      class="bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded flex items-center gap-2 text-sm transition-colors shadow-sm"
+    >
+      <i data-lucide="file-down" class="w-4 h-4"></i> PDF
+    </a>
+    {% else %}
+    <span class="bg-gray-300 text-white py-2 px-4 rounded flex items-center gap-2 text-sm cursor-not-allowed">
+      <i data-lucide="file-down" class="w-4 h-4"></i> Excel
+    </span>
+    <span class="bg-gray-300 text-white py-2 px-4 rounded flex items-center gap-2 text-sm cursor-not-allowed">
+      <i data-lucide="file-down" class="w-4 h-4"></i> PDF
+    </span>
+    {% endif %}
+  </div>
+
+  <div class="overflow-x-auto border rounded-lg bg-white shadow-sm">
+    <table class="min-w-full divide-y divide-gray-200">
+      <thead class="bg-gray-50">
+        <tr>
+          {% if tab == 'Diferencia' %}
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Código</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Producto</th>
+          <th class="px-6 py-3 text-right text-xs font-medium text-green-600 uppercase tracking-wider">Entrada (U)</th>
+          <th class="px-6 py-3 text-right text-xs font-medium text-red-600 uppercase tracking-wider">Salida (U)</th>
+          <th class="px-6 py-3 text-right text-xs font-medium text-gray-800 uppercase tracking-wider bg-gray-100">Diferencia (U)</th>
+          <th class="px-6 py-3 text-right text-xs font-medium text-green-600 uppercase tracking-wider">Area Ent. (m²)</th>
+          <th class="px-6 py-3 text-right text-xs font-medium text-red-600 uppercase tracking-wider">Area Sal. (m²)</th>
+          <th class="px-6 py-3 text-right text-xs font-medium text-gray-800 uppercase tracking-wider bg-gray-100">Dif. Area (m²)</th>
+          {% else %}
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Producto</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Medidas</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cant.</th>
+          {% if tab == 'Ingreso' %}
+          <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Costo</th>
+          {% endif %}
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Almacén</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notas</th>
+          <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody class="bg-white divide-y divide-gray-200">
+        {% if has_results and preview_count > 0 %}
+          {% if tab == 'Diferencia' %}
+            {% for d in differences %}
+            <tr class="hover:bg-gray-50 transition-colors">
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ d.code }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ d.product_name }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-green-600">{{ format_number(d.qty_in, 0) }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-red-600">{{ format_number(d.qty_out, 0) }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-bold bg-gray-50">{{ format_number(d.qty_diff, 0) }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-green-600">{{ format_number(d.area_in) }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-red-600">{{ format_number(d.area_out) }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-bold bg-gray-50">{{ format_number(d.area_diff) }}</td>
+            </tr>
+            {% endfor %}
+          {% else %}
+            {% for m in movements %}
+            <tr class="hover:bg-gray-50 transition-colors">
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ format_datetime(m.date) }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ m.product_name }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                {% if m.height and m.width %}
+                  {{ format_number(m.height) }}m x {{ format_number(m.width) }}m
+                {% else %}
+                  -
+                {% endif %}
+              </td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-800">{{ format_number(m.quantity, 0) }}</td>
+              {% if tab == 'Ingreso' %}
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-500">
+                {% if m.cost %}
+                <div class="flex flex-col">
+                  <span class="font-medium text-gray-900">Q{{ format_currency(m.cost) }}</span>
+                  <span class="text-xs text-gray-400">Tot: Q{{ format_currency(m.cost * m.quantity) }}</span>
+                </div>
+                {% else %}
+                -
+                {% endif %}
+              </td>
+              {% endif %}
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ m.warehouse }}</td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 truncate max-w-xs">
+                {% if m.notes %}{{ m.notes }}{% else %}<span class="text-gray-300 italic">Sin notas</span>{% endif %}
+              </td>
+              <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                <div class="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    hx-get="/reports/movements/{{ m.id }}/edit?{{ export_query }}"
+                    hx-target="#modal-container"
+                    hx-swap="innerHTML"
+                    class="text-blue-600 hover:text-blue-900 p-1.5 hover:bg-blue-50 rounded transition-colors"
+                    title="Editar"
+                  >
+                    <i data-lucide="edit-2" class="w-[18px] h-[18px]"></i>
+                  </button>
+                  <button
+                    type="button"
+                    hx-delete="/reports/movements/{{ m.id }}?{{ export_query }}"
+                    hx-target="#reports-results-container"
+                    hx-swap="innerHTML"
+                    hx-confirm="¿Está seguro de eliminar este registro? Esto actualizará el stock automáticamente."
+                    class="text-red-600 hover:text-red-900 p-1.5 hover:bg-red-50 rounded transition-colors"
+                    title="Eliminar"
+                  >
+                    <i data-lucide="trash-2" class="w-[18px] h-[18px]"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          {% endif %}
+        {% else %}
+        <tr>
+          <td colspan="8" class="px-6 py-16 text-center text-gray-500">
+            {% if not has_results %}
+            <div class="flex flex-col items-center gap-3">
+              <i data-lucide="search" class="w-10 h-10 text-gray-300"></i>
+              <p class="text-lg font-medium text-gray-400">Seleccione fechas y genere el reporte</p>
+            </div>
+            {% else %}
+            <div class="flex flex-col items-center gap-3">
+              <i data-lucide="x" class="w-10 h-10 text-gray-300"></i>
+              <p class="text-lg font-medium text-gray-400">No hay registros en este rango de fechas</p>
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>

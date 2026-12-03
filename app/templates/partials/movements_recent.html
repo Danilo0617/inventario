@@ -1,0 +1,64 @@
+{% if error_message %}
+<div class="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+  {{ error_message }}
+</div>
+{% endif %}
+
+<div class="bg-white rounded-lg shadow overflow-hidden border border-gray-100">
+  <div class="px-4 md:px-6 py-4 border-b border-gray-200 bg-gray-50 flex items-center gap-2">
+    <i data-lucide="history" class="w-5 h-5 text-gray-500"></i>
+    <h3 class="text-lg font-semibold text-gray-700">Historial Reciente</h3>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-gray-200">
+      <thead class="bg-gray-50">
+        <tr>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tipo</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Producto</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Medidas</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cantidad</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Costo (Ingreso)</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Almacén</th>
+        </tr>
+      </thead>
+      <tbody class="bg-white divide-y divide-gray-200">
+        {% for movement in movements %}
+        <tr class="hover:bg-gray-50 transition-colors">
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+            {{ format_datetime(movement.date) }}
+          </td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap">
+            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full {{ 'bg-green-100 text-green-800' if movement.type == 'Ingreso' else ('bg-red-100 text-red-800' if movement.type == 'Salida' else 'bg-yellow-100 text-yellow-800') }}">
+              {{ movement.type }}
+            </span>
+          </td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ movement.product_name }}</td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+            {% if movement.height and movement.width %}
+              {{ format_number(movement.height) }}m x {{ format_number(movement.width) }}m
+            {% else %}
+              -
+            {% endif %}
+          </td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ format_number(movement.quantity, 0) }}</td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+            {% if movement.type == 'Ingreso' and movement.cost %}
+              Q{{ format_currency(movement.cost) }}
+            {% else %}
+              -
+            {% endif %}
+          </td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ movement.warehouse }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7" class="px-6 py-10 text-center text-gray-500">
+            No hay movimientos registrados aún.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

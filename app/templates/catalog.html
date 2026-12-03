@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Catálogo y Reglas - DaymStock{% endblock %}
+
+{% block content %}
+{% set is_admin = current_user.role == "Admon" %}
+<div class="space-y-6">
+  <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <h2 class="text-2xl md:text-3xl font-bold text-gray-800">Catálogo y Reglas</h2>
+    {% if is_admin %}
+    <button
+      type="button"
+      onclick="toggleCatalogForm()"
+      id="catalog-toggle-btn"
+      class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm"
+    >
+      <i data-lucide="plus" class="w-5 h-5"></i>
+      <span>Nuevo Producto</span>
+    </button>
+    {% endif %}
+  </div>
+
+  {% if is_admin %}
+  <div id="catalog-form-container" class="hidden">
+    {% include "partials/catalog_form.html" %}
+  </div>
+  {% endif %}
+
+  <div id="catalog-table-container">
+    {% include "partials/catalog_table.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function toggleCatalogForm(forceOpen) {
+    const container = document.getElementById('catalog-form-container');
+    if (!container) return;
+    const isHidden = container.classList.contains('hidden');
+    const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isHidden;
+
+    if (shouldOpen) {
+      container.classList.remove('hidden');
+    } else {
+      container.classList.add('hidden');
+      resetCatalogForm();
+    }
+  }
+
+  function resetCatalogForm() {
+    const form = document.getElementById('catalog-product-form');
+    if (!form) return;
+    form.setAttribute('hx-post', '/catalog/products');
+    htmx.process(form);
+    document.getElementById('catalog-form-title').textContent = 'Agregar Nuevo Producto';
+    document.getElementById('catalog-submit-label').textContent = 'Guardar Producto';
+    document.getElementById('prod-code').value = '';
+    document.getElementById('prod-name').value = '';
+    document.getElementById('prod-type').value = 'Plancha';
+    document.getElementById('prod-min').value = '5';
+    document.getElementById('prod-max').value = '100';
+    document.getElementById('prod-height').value = '';
+    document.getElementById('prod-width').value = '';
+    document.getElementById('prod-area').value = '';
+    togglePlanchaFields();
+  }
+
+  function togglePlanchaFields() {
+    const typeEl = document.getElementById('prod-type');
+    const fields = document.getElementById('plancha-dimensions-fields');
+    if (!typeEl || !fields) return;
+    if (typeEl.value === 'Plancha') {
+      fields.classList.remove('hidden');
+    } else {
+      fields.classList.add('hidden');
+    }
+    computeCatalogArea();
+  }
+
+  function computeCatalogArea() {
+    const h = parseFloat(document.getElementById('prod-height')?.value || '0') || 0;
+    const w = parseFloat(document.getElementById('prod-width')?.value || '0') || 0;
+    const areaInput = document.getElementById('prod-area');
+    if (areaInput) {
+      const area = h * w;
+      areaInput.value = area > 0 ? area.toFixed(2) : '';
+    }
+  }
+
+  function openEditProduct(btn) {
+    const data = btn.dataset;
+    const container = document.getElementById('catalog-form-container');
+    const form = document.getElementById('catalog-product-form');
+    if (!container || !form) return;
+
+    form.setAttribute('hx-post', '/catalog/products/' + data.id + '/edit');
+    htmx.process(form);
+
+    document.getElementById('catalog-form-title').textContent = 'Editar Producto';
+    document.getElementById('catalog-submit-label').textContent = 'Actualizar Producto';
+    document.getElementById('prod-code').value = data.code || '';
+    document.getElementById('prod-name').value = data.name || '';
+    document.getElementById('prod-type').value = data.type || 'Plancha';
+    document.getElementById('prod-min').value = data.min || '5';
+    document.getElementById('prod-max').value = data.max || '100';
+    document.getElementById('prod-height').value = data.height || '';
+    document.getElementById('prod-width').value = data.width || '';
+    togglePlanchaFields();
+
+    container.classList.remove('hidden');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+</script>
+{% endblock %}
