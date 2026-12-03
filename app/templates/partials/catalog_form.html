@@ -1,0 +1,139 @@
+<div class="bg-white p-4 md:p-6 rounded-lg shadow-lg border border-gray-200">
+  <h3 id="catalog-form-title" class="text-lg md:text-xl font-semibold mb-4 text-gray-700">
+    Agregar Nuevo Producto
+  </h3>
+  <form
+    id="catalog-product-form"
+    hx-post="/catalog/products"
+    hx-target="#catalog-table-container"
+    hx-swap="innerHTML"
+    hx-on::after-request="if(event.detail.successful) { toggleCatalogForm(false); }"
+    class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"
+  >
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Código</label>
+      <input
+        id="prod-code"
+        name="code"
+        type="text"
+        required
+        placeholder="Ej: MAR-001"
+        class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 placeholder-gray-400"
+      />
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Nombre Producto</label>
+      <input
+        id="prod-name"
+        name="name"
+        type="text"
+        required
+        placeholder="Ej: Mármol Carrara"
+        class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
+      />
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Tipo</label>
+      <select
+        id="prod-type"
+        name="type"
+        onchange="togglePlanchaFields()"
+        class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 bg-white"
+      >
+        <option value="Plancha">Plancha</option>
+        <option value="Unidad">Unidad</option>
+      </select>
+    </div>
+
+    <div class="flex gap-2">
+      <div class="flex-1">
+        <label class="block text-xs font-medium text-gray-700 mb-1 flex items-center gap-1">
+          <span class="w-2 h-2 rounded-full bg-red-500"></span> Mínimo
+        </label>
+        <input
+          id="prod-min"
+          name="min_quantity"
+          type="number"
+          min="0"
+          required
+          value="5"
+          class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+        />
+      </div>
+      <div class="flex-1">
+        <label class="block text-xs font-medium text-gray-700 mb-1 flex items-center gap-1">
+          <span class="w-2 h-2 rounded-full bg-green-500"></span> Máximo
+        </label>
+        <input
+          id="prod-max"
+          name="max_quantity"
+          type="number"
+          min="0"
+          required
+          value="100"
+          class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+        />
+      </div>
+    </div>
+
+    <div id="plancha-dimensions-fields" class="md:col-span-2 lg:col-span-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">
+          Alto (m) <span class="text-gray-400 font-normal text-xs">(Opcional)</span>
+        </label>
+        <input
+          id="prod-height"
+          name="height"
+          type="number"
+          step="0.01"
+          min="0"
+          oninput="computeCatalogArea()"
+          placeholder="0.00"
+          class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
+        />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">
+          Ancho (m) <span class="text-gray-400 font-normal text-xs">(Opcional)</span>
+        </label>
+        <input
+          id="prod-width"
+          name="width"
+          type="number"
+          step="0.01"
+          min="0"
+          oninput="computeCatalogArea()"
+          placeholder="0.00"
+          class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
+        />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Área (m²)</label>
+        <input
+          id="prod-area"
+          type="text"
+          readonly
+          placeholder="0.00"
+          class="w-full p-2 border border-gray-300 rounded bg-gray-100 text-gray-500"
+        />
+      </div>
+    </div>
+
+    <div class="md:col-span-2 lg:col-span-4 flex justify-end mt-2 gap-2">
+      <button
+        type="button"
+        onclick="toggleCatalogForm(false)"
+        class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+      >
+        Cancelar
+      </button>
+      <button
+        type="submit"
+        class="w-full md:w-auto bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg flex items-center justify-center gap-2"
+      >
+        <i data-lucide="save" class="w-5 h-5"></i>
+        <span id="catalog-submit-label">Guardar Producto</span>
+      </button>
+    </div>
+  </form>
+</div>

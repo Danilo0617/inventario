@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Administración de Usuarios - DaymStock{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <h2 class="text-3xl font-bold text-gray-800">Administración de Usuarios</h2>
+    <button
+      type="button"
+      onclick="toggleUserForm()"
+      class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 shadow-md transition-colors"
+    >
+      <i data-lucide="user-plus" class="w-5 h-5"></i>
+      <span>Nuevo Usuario</span>
+    </button>
+  </div>
+
+  <div id="admin-form-container" class="hidden">
+    {% include "partials/admin_user_form.html" %}
+  </div>
+
+  <div id="admin-users-table-container">
+    {% include "partials/admin_users_table.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function toggleUserForm(forceOpen) {
+    const container = document.getElementById('admin-form-container');
+    if (!container) return;
+    const isHidden = container.classList.contains('hidden');
+    const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isHidden;
+
+    if (shouldOpen) {
+      container.classList.remove('hidden');
+    } else {
+      container.classList.add('hidden');
+      resetUserForm();
+    }
+  }
+
+  function resetUserForm() {
+    const form = document.getElementById('admin-user-form');
+    if (!form) return;
+    form.setAttribute('hx-post', '/admin/users');
+    htmx.process(form);
+    document.getElementById('admin-form-title').textContent = 'Crear Nuevo Usuario';
+    document.getElementById('admin-submit-btn').textContent = 'Crear Usuario';
+    document.getElementById('user-name').value = '';
+    document.getElementById('user-email').value = '';
+    document.getElementById('user-role').value = 'Empleado';
+  }
+
+  function openEditUser(btn) {
+    const data = btn.dataset;
+    const container = document.getElementById('admin-form-container');
+    const form = document.getElementById('admin-user-form');
+    if (!container || !form) return;
+
+    form.setAttribute('hx-post', '/admin/users/' + data.id + '/edit');
+    htmx.process(form);
+
+    document.getElementById('admin-form-title').textContent = 'Editar Usuario';
+    document.getElementById('admin-submit-btn').textContent = 'Actualizar Usuario';
+    document.getElementById('user-name').value = data.name || '';
+    document.getElementById('user-email').value = data.email || '';
+    document.getElementById('user-role').value = data.role || 'Empleado';
+
+    container.classList.remove('hidden');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+</script>
+{% endblock %}

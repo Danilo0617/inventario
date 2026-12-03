@@ -1,0 +1,83 @@
+<div class="bg-white p-6 rounded-lg shadow-lg border border-gray-200">
+  <h3 class="text-xl font-semibold mb-4 text-gray-700 flex items-center gap-2">
+    <i data-lucide="user-plus" class="w-5 h-5 text-purple-600"></i>
+    <span id="admin-form-title">Crear Nuevo Usuario</span>
+  </h3>
+
+  <form
+    id="admin-user-form"
+    hx-post="/admin/users"
+    hx-target="#admin-users-table-container"
+    hx-swap="innerHTML"
+    hx-on::after-request="if(event.detail.successful) { toggleUserForm(false); }"
+    class="grid grid-cols-1 md:grid-cols-3 gap-4"
+  >
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Nombre</label>
+      <div class="relative">
+        <i data-lucide="user" class="w-[18px] h-[18px] absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+        <input
+          id="user-name"
+          name="name"
+          type="text"
+          required
+          placeholder="Nombre completo"
+          class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-purple-500"
+        />
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+      <div class="relative">
+        <i data-lucide="mail" class="w-[18px] h-[18px] absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+        <input
+          id="user-email"
+          name="email"
+          type="email"
+          required
+          placeholder="correo@ejemplo.com"
+          class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-purple-500"
+        />
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Rol</label>
+      <div class="relative">
+        <i data-lucide="shield" class="w-[18px] h-[18px] absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+        <select
+          id="user-role"
+          name="role"
+          class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-purple-500 bg-white"
+        >
+          <option value="Admon">Administrador</option>
+          <option value="Empleado" selected>Empleado</option>
+          <option value="Lector">Lector</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="md:col-span-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-2">
+      <p class="text-xs text-gray-500">
+        El usuario definirá su propia contraseña al ingresar con una clave temporal.
+      </p>
+      <div class="flex justify-end gap-2">
+        <button
+          type="button"
+          onclick="toggleUserForm(false)"
+          class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+        >
+          Cancelar
+        </button>
+        <button
+          id="admin-submit-btn"
+          type="submit"
+          class="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2 rounded-lg shadow-sm transition-colors"
+        >
+          Crear Usuario
+        </button>
+      </div>
+    </div>
+  </form>
+</div>

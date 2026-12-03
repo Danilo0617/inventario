@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+{% block title %}Movimientos - DaymStock{% endblock %}
+
+{% block content %}
+{% set can_write = current_user.role in ["Admon", "Empleado"] %}
+<div class="space-y-6">
+  <h2 class="text-2xl md:text-3xl font-bold text-gray-800">Gestión de Movimientos</h2>
+
+  {% if can_write %}
+  <div class="bg-white p-4 md:p-6 rounded-lg shadow-lg border border-gray-200">
+    <h3 class="text-lg md:text-xl font-semibold mb-4 text-gray-700 flex items-center gap-2">
+      <i data-lucide="arrow-right-left" class="w-5 h-5 text-blue-600"></i>
+      Registrar Movimiento
+    </h3>
+
+    <form
+      id="movement-form"
+      hx-post="/movements"
+      hx-target="#recent-movements-container"
+      hx-swap="innerHTML"
+      hx-on::after-request="if(event.detail.successful) { resetMovementFields(); }"
+      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6"
+    >
+      <input type="hidden" name="input_mode" id="mov-input-mode" value="quantity" />
+
+      <!-- Selector Tipo -->
+      <div class="col-span-1 md:col-span-2 lg:col-span-3 mb-1">
+        <div class="flex flex-col sm:flex-row gap-3">
+          <label id="type-card-Ingreso" class="flex-1 cursor-pointer p-3 sm:p-4 rounded-lg border-2 text-center transition-all border-blue-500 bg-blue-50 text-blue-700 font-bold shadow-sm">
+            <input type="radio" name="type" value="Ingreso" checked class="hidden" onchange="onMovementTypeChange('Ingreso')" />
+            <span>Ingreso</span>
+          </label>
+          <label id="type-card-Salida" class="flex-1 cursor-pointer p-3 sm:p-4 rounded-lg border-2 text-center transition-all border-gray-200 hover:border-blue-200 text-gray-600 hover:bg-gray-50">
+            <input type="radio" name="type" value="Salida" class="hidden" onchange="onMovementTypeChange('Salida')" />
+            <span>Salida</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Producto -->
+      <div class="md:col-span-2 lg:col-span-1">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Producto</label>
+        <select
+          id="mov-product-id"
+          name="product_id"
+          required
+          onchange="onProductSelectionChange()"
+          class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 bg-white"
+        >
+          <option value="">Seleccionar Producto...</option>
+          {% for p in products %}
+          <option
+            value="{{ p.id }}"
+            data-type="{{ p.type }}"
+            data-stock="{{ format_number(p.quantity, 0) }}"
+          >
+            {{ p.code }} - {{ p.name }} ({{ p.type }})
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Modo -->
+      <div class="md:col-span-2 lg:col-span-2">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Modo de Registro</label>
+        <div class="flex gap-2">
+          <button
+            type="button"
+            id="mode-btn-quantity"
+            onclick="setInputMode('quantity')"
+            class="flex-1 py-2 px-4 rounded-md border flex items-center justify-center gap-2 transition-colors bg-gray-800 text-white border-gray-800"
+          >
+            <i data-lucide="box" class="w-[18px] h-[18px]"></i>
+            Por Cantidad
+          </button>
+          <button
+            type="button"
+            id="mode-btn-measure"
+            onclick="setInputMode('measure')"
+            class="flex-1 py-2 px-4 rounded-md border flex items-center justify-center gap-2 transition-colors bg-white text-gray-600 border-gray-300 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <i data-lucide="ruler" class="w-[18px] h-[18px]"></i>
+            Por Medida
+          </button>
+        </div>
+      </div>
+
+      <!-- Campos Por Medida -->
+      <div id="measure-fields" class="hidden md:col-span-2 lg:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Alto (m)</label>
+          <input
+            id="mov-height"
+            name="height"
+            type="number"
+            step="0.01"
+            min="0"
+            oninput="computeMovementArea()"
+            placeholder="0.00"
+            class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
+          />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Ancho (m)</label>
+          <input
+            id="mov-width"
+            name="width"
+            type="number"
+            step="0.01"
+            min="0"
+            oninput="computeMovementArea()"
+            placeholder="0.00"
+            class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
+          />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Área (m²)</label>
+          <input
+            id="mov-area"
+            type="text"
+            readonly
+            placeholder="0.00"
+            class="w-full p-2 border border-gray-300 rounded bg-gray-100 text-gray-500"
+          />
+        </div>
+      </div>
+
+      <!-- Cantidad -->
+      <div class="md:col-span-2 lg:col-span-3">
+        <label id="mov-quantity-label" class="block text-sm font-medium text-gray-700 mb-1">
+          Cantidad (Unidades)
+        </label>
+        <input
+          id="mov-quantity"
+          name="quantity"
+          type="number"
+          min="0"
+          step="1"
+          required
+          placeholder="0"
+          class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
+        />
+        <p id="mov-stock-hint" class="text-xs text-gray-500 mt-1 hidden"></p>
+      </div>
+
+      <!-- Costo (solo Ingreso) -->
+      <div id="mov-cost-wrapper" class="md:col-span-1">
+        <label class="block text-sm font-medium text-green-700 mb-1 flex items-center gap-1">
+          <i data-lucide="dollar-sign" class="w-3.5 h-3.5"></i> Costo Unitario (Q)
+        </label>
+        <input
+          id="mov-cost"
+          name="cost"
+          type="number"
+          step="0.01"
+          min="0"
+          placeholder="0.00"
+          class="w-full p-2 border border-green-300 rounded focus:ring-2 focus:ring-green-500 placeholder-gray-400"
+        />
+        <p class="text-[10px] text-green-600 mt-1">Actualizará el costo del producto</p>
+      </div>
+
+      <!-- Almacén -->
+      <div class="md:col-span-1">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Almacén</label>
+        <select
+          id="mov-warehouse"
+          name="warehouse"
+          class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 bg-white"
+        >
+          <option value="Principal">Almacén Principal</option>
+          <option value="Secundario">Almacén Secundario</option>
+          <option value="Showroom">Showroom</option>
+        </select>
+      </div>
+
+      <!-- Notas -->
+      <div class="md:col-span-2 lg:col-span-1">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Notas <span class="text-xs text-gray-400">(Opcional)</span></label>
+        <input
+          id="mov-notes"
+          name="notes"
+          type="text"
+          placeholder="Observaciones..."
+          class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
+        />
+      </div>
+
+      <div class="col-span-1 md:col-span-2 lg:col-span-3 pt-2">
+        <button
+          id="mov-submit-btn"
+          type="submit"
+          class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition-colors shadow-md hover:shadow-lg active:scale-[0.99] transform duration-150"
+        >
+          Registrar Ingreso
+        </button>
+      </div>
+    </form>
+  </div>
+  {% else %}
+  <div class="bg-blue-50 border border-blue-200 text-blue-800 px-4 py-3 rounded-lg text-sm">
+    Tu rol (<strong>{{ current_user.role }}</strong>) es de solo lectura; puedes consultar el historial reciente pero no registrar nuevos movimientos.
+  </div>
+  {% endif %}
+
+  <div id="recent-movements-container">
+    {% include "partials/movements_recent.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function onMovementTypeChange(type) {
+    const inCard = document.getElementById('type-card-Ingreso');
+    const outCard = document.getElementById('type-card-Salida');
+    const costWrapper = document.getElementById('mov-cost-wrapper');
+    const submitBtn = document.getElementById('mov-submit-btn');
+
+    const activeCls = 'flex-1 cursor-pointer p-3 sm:p-4 rounded-lg border-2 text-center transition-all border-blue-500 bg-blue-50 text-blue-700 font-bold shadow-sm';
+    const inactiveCls = 'flex-1 cursor-pointer p-3 sm:p-4 rounded-lg border-2 text-center transition-all border-gray-200 hover:border-blue-200 text-gray-600 hover:bg-gray-50';
+
+    if (type === 'Ingreso') {
+      inCard.className = activeCls;
+      outCard.className = inactiveCls;
+      costWrapper.classList.remove('hidden');
+      submitBtn.textContent = 'Registrar Ingreso';
+    } else {
+      inCard.className = inactiveCls;
+      outCard.className = activeCls;
+      costWrapper.classList.add('hidden');
+      document.getElementById('mov-cost').value = '';
+      submitBtn.textContent = 'Registrar Salida';
+    }
+  }
+
+  function setInputMode(mode) {
+    const modeInput = document.getElementById('mov-input-mode');
+    const btnQty = document.getElementById('mode-btn-quantity');
+    const btnMeasure = document.getElementById('mode-btn-measure');
+    const measureFields = document.getElementById('measure-fields');
+    const qtyInput = document.getElementById('mov-quantity');
+    const qtyLabel = document.getElementById('mov-quantity-label');
+    const heightInput = document.getElementById('mov-height');
+    const widthInput = document.getElementById('mov-width');
+
+    modeInput.value = mode;
+    const activeBtn = 'flex-1 py-2 px-4 rounded-md border flex items-center justify-center gap-2 transition-colors bg-gray-800 text-white border-gray-800';
+    const inactiveBtn = 'flex-1 py-2 px-4 rounded-md border flex items-center justify-center gap-2 transition-colors bg-white text-gray-600 border-gray-300 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed';
+
+    if (mode === 'measure') {
+      btnQty.className = inactiveBtn;
+      btnMeasure.className = activeBtn;
+      measureFields.classList.remove('hidden');
+      heightInput.required = true;
+      widthInput.required = true;
+      qtyInput.required = false;
+      qtyInput.min = '0';
+      qtyLabel.innerHTML = 'Cantidad de Piezas <span class="text-gray-400 font-normal text-xs">(Opcional, si se deja vacío será 0)</span>';
+    } else {
+      btnQty.className = activeBtn;
+      btnMeasure.className = inactiveBtn;
+      measureFields.classList.add('hidden');
+      heightInput.required = false;
+      widthInput.required = false;
+      qtyInput.required = true;
+      qtyInput.min = '1';
+      onProductSelectionChange();
+    }
+  }
+
+  function onProductSelectionChange() {
+    const select = document.getElementById('mov-product-id');
+    const option = select.options[select.selectedIndex];
+    const prodType = option?.dataset?.type || '';
+    const stock = option?.dataset?.stock || '';
+    const btnMeasure = document.getElementById('mode-btn-measure');
+    const qtyLabel = document.getElementById('mov-quantity-label');
+    const hint = document.getElementById('mov-stock-hint');
+
+    if (prodType === 'Unidad') {
+      btnMeasure.disabled = true;
+      if (document.getElementById('mov-input-mode').value === 'measure') {
+        setInputMode('quantity');
+      }
+    } else {
+      btnMeasure.disabled = false;
+    }
+
+    if (document.getElementById('mov-input-mode').value === 'quantity') {
+      qtyLabel.textContent = prodType === 'Plancha' ? 'Cantidad (Planchas)' : 'Cantidad (Unidades)';
+    }
+
+    if (select.value) {
+      hint.textContent = 'Stock actual: ' + stock;
+      hint.classList.remove('hidden');
+    } else {
+      hint.classList.add('hidden');
+    }
+  }
+
+  function computeMovementArea() {
+    const h = parseFloat(document.getElementById('mov-height')?.value || '0') || 0;
+    const w = parseFloat(document.getElementById('mov-width')?.value || '0') || 0;
+    const areaEl = document.getElementById('mov-area');
+    if (areaEl) {
+      const area = h * w;
+      areaEl.value = area > 0 ? area.toFixed(2) : '';
+    }
+  }
+
+  function resetMovementFields() {
+    document.getElementById('mov-quantity').value = '';
+    document.getElementById('mov-height').value = '';
+    document.getElementById('mov-width').value = '';
+    document.getElementById('mov-area').value = '';
+    document.getElementById('mov-cost').value = '';
+    document.getElementById('mov-notes').value = '';
+  }
+</script>
+{% endblock %}

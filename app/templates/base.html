@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}DaymStock - Gestión de Inventario{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body class="min-h-screen text-gray-900 antialiased">
+  {% block body %}
+  <div class="flex min-h-screen relative">
+    <div class="fixed inset-0 z-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-gray-100 via-gray-200 to-slate-300"></div>
+
+    {% include "partials/sidebar.html" %}
+
+    <main class="flex-1 p-4 md:p-8 pt-20 md:pt-24 transition-all duration-300 w-full overflow-x-hidden relative z-10">
+      <div class="max-w-7xl mx-auto">
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+  {% endblock %}
+
+  <div id="modal-container"></div>
+
+  <script>
+    function refreshLucideIcons() {
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', refreshLucideIcons);
+    document.body.addEventListener('htmx:afterSwap', refreshLucideIcons);
+    document.body.addEventListener('htmx:afterSettle', refreshLucideIcons);
+
+    function toggleSidebar(forceState) {
+      const sidebar = document.getElementById('app-sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      const toggleBtn = document.getElementById('sidebar-toggle-btn');
+      if (!sidebar) return;
+
+      const isCurrentlyOpen = !sidebar.classList.contains('-translate-x-full');
+      const shouldOpen = typeof forceState === 'boolean' ? forceState : !isCurrentlyOpen;
+
+      if (shouldOpen) {
+        sidebar.classList.remove('-translate-x-full');
+        sidebar.classList.add('translate-x-0');
+        if (backdrop) backdrop.classList.remove('hidden');
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        sidebar.classList.remove('translate-x-0');
+        if (backdrop) backdrop.classList.add('hidden');
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+      }
+    }
+
+    function toggleMobileSidebar(forceState) {
+      toggleSidebar(forceState);
+    }
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        toggleSidebar(false);
+      }
+    });
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

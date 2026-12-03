@@ -1,0 +1,93 @@
+{% if error_message %}
+<div class="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+  {{ error_message }}
+</div>
+{% endif %}
+
+<div class="bg-white rounded-lg shadow overflow-hidden border border-gray-200">
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-gray-200">
+      <thead class="bg-gray-50">
+        <tr>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Usuario</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rol</th>
+          <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+        </tr>
+      </thead>
+      <tbody class="bg-white divide-y divide-gray-200">
+        {% for user in users %}
+        <tr class="hover:bg-gray-50 transition-colors">
+          <td class="px-6 py-4 whitespace-nowrap">
+            <div class="flex items-center">
+              <div class="h-10 w-10 rounded-full flex items-center justify-center text-white font-bold shadow-sm {{ 'bg-purple-500' if user.role == 'Admon' else ('bg-blue-500' if user.role == 'Empleado' else 'bg-gray-500') }}">
+                {{ user.name[:1]|upper }}
+              </div>
+              <div class="ml-4">
+                <div class="text-sm font-medium text-gray-900 flex items-center gap-2">
+                  <span>{{ user.name }}</span>
+                  {% if user.must_change_password %}
+                  <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                    Cambio de clave pendiente
+                  </span>
+                  {% endif %}
+                </div>
+                <div class="text-xs text-gray-400">ID: {{ user.id[:8] }}...</div>
+              </div>
+            </div>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ user.email }}</td>
+          <td class="px-6 py-4 whitespace-nowrap">
+            <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border {{ 'bg-purple-100 text-purple-800 border-purple-200' if user.role == 'Admon' else ('bg-blue-100 text-blue-800 border-blue-200' if user.role == 'Empleado' else 'bg-gray-100 text-gray-800 border-gray-200') }}">
+              {{ user.role }}
+            </span>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+            <div class="flex justify-end gap-2">
+              <button
+                type="button"
+                hx-post="/admin/users/{{ user.id }}/reset-token"
+                hx-target="#modal-container"
+                hx-swap="innerHTML"
+                class="text-amber-600 hover:text-amber-900 p-1.5 hover:bg-amber-50 rounded transition-colors"
+                title="Generar clave temporal"
+              >
+                <i data-lucide="key-round" class="w-[18px] h-[18px]"></i>
+              </button>
+              <button
+                type="button"
+                onclick="openEditUser(this)"
+                data-id="{{ user.id }}"
+                data-name="{{ user.name }}"
+                data-email="{{ user.email }}"
+                data-role="{{ user.role }}"
+                class="text-indigo-600 hover:text-indigo-900 p-1.5 hover:bg-indigo-50 rounded transition-colors"
+                title="Editar"
+              >
+                <i data-lucide="edit" class="w-[18px] h-[18px]"></i>
+              </button>
+              <button
+                type="button"
+                hx-delete="/admin/users/{{ user.id }}"
+                hx-target="#admin-users-table-container"
+                hx-swap="innerHTML"
+                hx-confirm="¿Seguro que desea eliminar al usuario {{ user.name }}?"
+                class="text-red-600 hover:text-red-900 p-1.5 hover:bg-red-50 rounded transition-colors"
+                title="Eliminar"
+              >
+                <i data-lucide="trash-2" class="w-[18px] h-[18px]"></i>
+              </button>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="4" class="px-6 py-10 text-center text-gray-500">
+            No hay usuarios registrados.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

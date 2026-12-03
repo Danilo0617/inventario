@@ -1,0 +1,115 @@
+{% set is_admin = current_user.role == "Admon" %}
+{% if error_message %}
+<div class="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm flex items-center justify-between">
+  <span>{{ error_message }}</span>
+</div>
+{% endif %}
+
+<div class="bg-white rounded-lg shadow overflow-hidden">
+  <div class="px-4 md:px-6 py-4 border-b border-gray-200 bg-gray-50">
+    <h3 class="text-lg font-semibold text-gray-700">Detalle de Inventario</h3>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-gray-200">
+      <thead class="bg-gray-50">
+        <tr>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Código</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Producto</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tipo</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Dimensiones</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/3">Estado de Stock (Reglas)</th>
+          {% if is_admin %}
+          <th class="px-4 md:px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody class="bg-white divide-y divide-gray-200">
+        {% for product in products %}
+        <tr class="hover:bg-gray-50">
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ product.code }}</td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ product.name }}</td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full {{ 'bg-blue-100 text-blue-800' if product.type == 'Plancha' else 'bg-green-100 text-green-800' }}">
+              {{ product.type }}
+            </span>
+          </td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+            {% if product.type == 'Plancha' and product.height and product.width %}
+              {{ format_number(product.height) }}m x {{ format_number(product.width) }}m
+            {% else %}
+              -
+            {% endif %}
+          </td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap">
+            <div class="flex flex-col gap-1">
+              <div class="flex justify-between items-center mb-1">
+                <span class="text-sm font-bold text-gray-800">{{ format_number(product.quantity, 0) }} Unid.</span>
+                {% if product.status == 'Bajo' %}
+                <span class="px-2 py-0.5 inline-flex text-xs leading-4 font-semibold rounded-full border gap-1 items-center bg-red-100 text-red-800 border-red-200">
+                  <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> Bajo
+                </span>
+                {% elif product.status == 'Alto' %}
+                <span class="px-2 py-0.5 inline-flex text-xs leading-4 font-semibold rounded-full border gap-1 items-center bg-green-100 text-green-800 border-green-200">
+                  <i data-lucide="check-circle" class="w-3.5 h-3.5"></i> Alto
+                </span>
+                {% else %}
+                <span class="px-2 py-0.5 inline-flex text-xs leading-4 font-semibold rounded-full border gap-1 items-center bg-yellow-100 text-yellow-800 border-yellow-200">
+                  <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> Medio
+                </span>
+                {% endif %}
+              </div>
+              {% set bar_color = 'bg-red-500' if product.status == 'Bajo' else ('bg-green-500' if product.status == 'Alto' else 'bg-yellow-500') %}
+              <div class="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
+                <div class="h-2.5 rounded-full {{ bar_color }} transition-all duration-500" style="width: {{ product.stock_percent }}%"></div>
+              </div>
+              <div class="flex justify-between text-[10px] text-gray-400 mt-0.5">
+                <span>Min: {{ product.min_quantity }}</span>
+                <span>Max: {{ product.max_quantity }}</span>
+              </div>
+            </div>
+          </td>
+          {% if is_admin %}
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+            <div class="flex justify-end gap-2">
+              <button
+                type="button"
+                onclick="openEditProduct(this)"
+                data-id="{{ product.id }}"
+                data-code="{{ product.code }}"
+                data-name="{{ product.name }}"
+                data-type="{{ product.type }}"
+                data-min="{{ product.min_quantity }}"
+                data-max="{{ product.max_quantity }}"
+                data-height="{{ product.height or '' }}"
+                data-width="{{ product.width or '' }}"
+                class="text-blue-600 hover:text-blue-900 p-1.5 hover:bg-blue-50 rounded transition-colors"
+                title="Editar"
+              >
+                <i data-lucide="edit-2" class="w-[18px] h-[18px]"></i>
+              </button>
+              <button
+                type="button"
+                hx-delete="/catalog/products/{{ product.id }}?force=true"
+                hx-target="#catalog-table-container"
+                hx-swap="innerHTML"
+                hx-confirm="¿Está seguro de eliminar este producto y su historial asociado? Esta acción no se puede deshacer."
+                class="text-red-600 hover:text-red-900 p-1.5 hover:bg-red-50 rounded transition-colors"
+                title="Eliminar"
+              >
+                <i data-lucide="trash-2" class="w-[18px] h-[18px]"></i>
+              </button>
+            </div>
+          </td>
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="{{ 6 if is_admin else 5 }}" class="px-6 py-10 text-center text-gray-500">
+            No hay productos en el catálogo.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Buscar Registros - DaymStock{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col gap-4">
+    <h2 class="text-2xl md:text-3xl font-bold text-gray-800">Buscar Registros</h2>
+
+    <form
+      id="search-filters-form"
+      hx-get="/search/table"
+      hx-target="#history-table-container"
+      hx-swap="innerHTML"
+      hx-trigger="keyup changed delay:250ms from:#search-input, change from:#search-start-date, change from:#search-end-date"
+      class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 flex flex-col lg:flex-row gap-4 justify-between items-start lg:items-center"
+    >
+      <input type="hidden" name="movement_type" id="filter-type-input" value="{{ filter_type or 'Todos' }}" />
+
+      <!-- Barra de Búsqueda -->
+      <div class="relative w-full lg:w-1/3">
+        <i data-lucide="search" class="w-[18px] h-[18px] absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+        <input
+          id="search-input"
+          name="search"
+          type="text"
+          value="{{ search or '' }}"
+          placeholder="Buscar producto o almacén..."
+          class="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 w-full"
+        />
+      </div>
+
+      <!-- Filtros de Fecha -->
+      <div class="flex flex-col sm:flex-row gap-2 w-full lg:w-auto items-center">
+        <div class="relative w-full sm:w-auto">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
+            <i data-lucide="calendar" class="w-4 h-4"></i>
+          </span>
+          <input
+            id="search-start-date"
+            name="start_date"
+            type="date"
+            value="{{ start_date or '' }}"
+            class="pl-9 pr-2 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 w-full sm:w-40 text-sm text-gray-600"
+          />
+        </div>
+        <span class="hidden sm:inline text-gray-400">-</span>
+        <div class="relative w-full sm:w-auto">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
+            <i data-lucide="calendar" class="w-4 h-4"></i>
+          </span>
+          <input
+            id="search-end-date"
+            name="end_date"
+            type="date"
+            value="{{ end_date or '' }}"
+            class="pl-9 pr-2 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 w-full sm:w-40 text-sm text-gray-600"
+          />
+        </div>
+        <button
+          type="button"
+          onclick="clearHistoryDates()"
+          class="p-2 text-gray-500 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
+          title="Limpiar fechas"
+        >
+          <i data-lucide="x" class="w-[18px] h-[18px]"></i>
+        </button>
+      </div>
+
+      <!-- Botones de Tipo -->
+      <div class="flex items-center gap-1 bg-gray-100 p-1 rounded-lg w-full lg:w-auto justify-center lg:justify-start overflow-x-auto">
+        {% for opt in ["Todos", "Ingreso", "Salida"] %}
+        <button
+          type="button"
+          onclick="setHistoryType('{{ opt }}')"
+          id="hist-tab-{{ opt }}"
+          class="flex-1 lg:flex-none px-4 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap {{ 'bg-white text-blue-700 shadow-sm' if (filter_type or 'Todos') == opt else 'text-gray-600 hover:bg-gray-200' }}"
+        >
+          {{ 'Ingresos' if opt == 'Ingreso' else ('Salidas' if opt == 'Salida' else 'Todos') }}
+        </button>
+        {% endfor %}
+      </div>
+    </form>
+  </div>
+
+  <div id="history-table-container">
+    {% include "partials/history_table.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function setHistoryType(type) {
+    document.getElementById('filter-type-input').value = type;
+    ['Todos', 'Ingreso', 'Salida'].forEach((opt) => {
+      const btn = document.getElementById('hist-tab-' + opt);
+      if (!btn) return;
+      if (opt === type) {
+        btn.className = 'flex-1 lg:flex-none px-4 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap bg-white text-blue-700 shadow-sm';
+      } else {
+        btn.className = 'flex-1 lg:flex-none px-4 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap text-gray-600 hover:bg-gray-200';
+      }
+    });
+    htmx.trigger('#search-filters-form', 'submit');
+  }
+
+  function clearHistoryDates() {
+    document.getElementById('search-start-date').value = '';
+    document.getElementById('search-end-date').value = '';
+    htmx.trigger('#search-filters-form', 'submit');
+  }
+</script>
+{% endblock %}

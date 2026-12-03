@@ -1,0 +1,1013 @@
+import html
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Depends, Form, Query, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.database import get_db
+from app.core.security import (
+    create_access_token,
+    get_current_user_web,
+    get_current_user_web_allow_password_change,
+    get_optional_user,
+)
+from app.models.inventory import AppUser, Movement
+from app.schemas.movement import MovementCreate, MovementUpdate
+from app.schemas.product import ProductCreate, ProductUpdate
+from app.schemas.report import ReportTab
+from app.schemas.user import UserCreate, UserUpdate
+from app.services.email_service import send_reset_token_email
+from app.services.inventory_service import (
+    EntityNotFoundError,
+    ProductHasMovementsError,
+    ValidationBusinessError,
+    create_movement,
+    create_product,
+    delete_movement,
+    delete_product,
+    get_dashboard_data,
+    get_difference_report,
+    list_movements,
+    list_products,
+    update_movement,
+    update_product,
+)
+from app.services.password_reset_service import (
+    build_reset_url,
+    change_user_password,
+    consume_reset_token,
+    create_reset_token_for_user,
+    verify_active_token_for_user,
+)
+from app.services.user_service import (
+    DuplicateEmailError,
+    authenticate_user,
+    create_user,
+    delete_user,
+    list_users,
+    update_user,
+)
+from app.utils import format_currency, format_datetime, format_number
+
+TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+templates.env.globals["format_number"] = format_number
+templates.env.globals["format_currency"] = format_currency
+templates.env.globals["format_datetime"] = format_datetime
+
+router = APIRouter(include_in_schema=False)
+
+
+def _parse_float(raw: str | None) -> float | None:
+    """Convierte texto de formulario en float o None si está vacío."""
+    if raw is None or not raw.strip():
+        return None
+    return float(raw)
+
+
+def _parse_int(raw: str | None, default: int) -> int:
+    """Convierte texto de formulario en int con valor por defecto."""
+    if raw is None or not raw.strip():
+        return default
+    return int(float(raw))
+
+
+def _parse_date(raw: str | None) -> date | None:
+    """Convierte una fecha YYYY-MM-DD de formulario en date o None."""
+    if raw is None or not raw.strip():
+        return None
+    return date.fromisoformat(raw.strip())
+
+
+def _render_forbidden(request: Request, user: AppUser) -> HTMLResponse:
+    """Renderiza página 403 cuando un usuario sin permisos accede a una vista restringida."""
+    return templates.TemplateResponse(
+        request=request,
+        name="403.html",
+        context={"current_user": user, "active_page": ""},
+        status_code=status.HTTP_403_FORBIDDEN,
+    )
+
+
+def _build_report_context(
+    db: Session,
+    user: AppUser,
+    tab: ReportTab,
+    start_date_str: str | None,
+    end_date_str: str | None,
+    show_all: bool,
+) -> dict[str, Any]:
+    """Prepara el contexto compartido para la vista de reportes y sus parciales HTMX."""
+    parsed_start = _parse_date(start_date_str)
+    parsed_end = _parse_date(end_date_str)
+    is_generated = show_all or (parsed_start is not None and parsed_end is not None)
+
+    eff_start = None if show_all else parsed_start
+    eff_end = None if show_all else parsed_end
+
+    ingresos = (
+        list_movements(db, movement_type="Ingreso", start_date=eff_start, end_date=eff_end)
+        if is_generated
+        else []
+    )
+    salidas = (
+        list_movements(db, movement_type="Salida", start_date=eff_start, end_date=eff_end)
+        if is_generated
+        else []
+    )
+    differences = (
+        get_difference_report(db, start_date=eff_start, end_date=eff_end, show_all=show_all)
+        if is_generated and tab == "Diferencia"
+        else []
+    )
+
+    active_movements = ingresos if tab == "Ingreso" else (salidas if tab == "Salida" else [])
+    return {
+        "current_user": user,
+        "active_page": "reports",
+        "active_tab": tab,
+        "start_date": start_date_str or "",
+        "end_date": end_date_str or "",
+        "show_all": show_all,
+        "is_generated": is_generated,
+        "ingreso_count": len(ingresos),
+        "salida_count": len(salidas),
+        "movements": active_movements,
+        "differences": differences,
+    }
+
+
+@router.get("/login", response_class=HTMLResponse)
+def login_page(
+    request: Request,
+    msg: str | None = Query(default=None),
+    current_user: AppUser | None = Depends(get_optional_user),
+) -> Any:
+    """Muestra la pantalla de inicio de sesión o redirige al dashboard si ya hay sesión."""
+    if current_user is not None:
+        target = "/change-password" if current_user.must_change_password else "/"
+        return RedirectResponse(url=target, status_code=status.HTTP_302_FOUND)
+    return templates.TemplateResponse(
+        request=request,
+        name="login.html",
+        context={"error": None, "email": "", "success_message": msg},
+    )
+
+
+def _issue_session_redirect(user: AppUser, target_url: str) -> RedirectResponse:
+    """Emite cookie HttpOnly con JWT y redirige a la ruta indicada."""
+    settings = get_settings()
+    token = create_access_token(user_id=user.id, email=user.email, role=user.role)
+    response = RedirectResponse(url=target_url, status_code=status.HTTP_302_FOUND)
+    response.set_cookie(
+        key=settings.cookie_name,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=settings.access_token_expire_minutes * 60,
+    )
+    return response
+
+
+@router.post("/login")
+def login_submit(
+    request: Request,
+    email: str = Form(...),
+    password: str = Form(...),
+    db: Session = Depends(get_db),
+) -> Any:
+    """Procesa el login web, emite cookie HttpOnly con JWT y redirige al dashboard o cambio de clave."""
+    user = authenticate_user(db, email, password)
+    if user is None:
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={
+                "error": "Credenciales inválidas. Intente nuevamente.",
+                "email": email,
+                "success_message": None,
+            },
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    target = "/change-password" if user.must_change_password else "/"
+    return _issue_session_redirect(user, target)
+
+
+@router.get("/forgot-password", response_class=HTMLResponse)
+def forgot_password_page(request: Request) -> HTMLResponse:
+    """Muestra la pantalla para solicitar un token temporal de recuperación."""
+    settings = get_settings()
+    return templates.TemplateResponse(
+        request=request,
+        name="forgot_password.html",
+        context={
+            "email": "",
+            "error": None,
+            "message": None,
+            "email_sent": False,
+            "email_status": None,
+            "dev_token": None,
+            "dev_reset_url": None,
+            "step_enter_key": False,
+            "expires_minutes": settings.reset_token_expire_minutes,
+        },
+    )
+
+
+@router.post("/forgot-password", response_class=HTMLResponse)
+def forgot_password_submit(
+    request: Request,
+    email: str = Form(...),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Genera un token temporal y lo envía por correo si la cuenta existe."""
+    settings = get_settings()
+    normalized_email = email.strip().lower()
+    user = db.scalar(
+        select(AppUser).where(func.lower(AppUser.email) == normalized_email)
+    )
+
+    email_sent = False
+    email_status: str | None = None
+    dev_token: str | None = None
+    dev_reset_url: str | None = None
+
+    if user is not None:
+        raw_token, _record = create_reset_token_for_user(db, user)
+        base_url = str(request.base_url).rstrip("/")
+        reset_url = build_reset_url(user.email, raw_token, base_url=base_url)
+        email_sent, email_status = send_reset_token_email(
+            to_email=user.email,
+            user_name=user.name,
+            token=raw_token,
+            reset_url=reset_url,
+            expires_minutes=settings.reset_token_expire_minutes,
+            generated_by_admin=False,
+        )
+        if settings.app_env == "development" and not settings.smtp_configured:
+            dev_token = raw_token
+            dev_reset_url = reset_url
+
+    return templates.TemplateResponse(
+        request=request,
+        name="forgot_password.html",
+        context={
+            "email": email.strip(),
+            "error": None,
+            "message": (
+                "Si el correo está registrado, enviamos una clave temporal con instrucciones "
+                "para restablecer tu contraseña."
+            ),
+            "email_sent": email_sent,
+            "email_status": email_status,
+            "dev_token": dev_token,
+            "dev_reset_url": dev_reset_url,
+            "step_enter_key": True,
+            "expires_minutes": settings.reset_token_expire_minutes,
+        },
+    )
+
+
+@router.get("/reset-password", response_class=HTMLResponse)
+def reset_password_page(
+    request: Request,
+    email: str | None = Query(default=None),
+    token: str | None = Query(default=None),
+    copy: str | None = Query(default=None),
+) -> HTMLResponse:
+    """Muestra el formulario para ingresar con correo y token temporal."""
+    return templates.TemplateResponse(
+        request=request,
+        name="reset_password.html",
+        context={
+            "email": email or "",
+            "token": token or "",
+            "auto_copy": bool(copy),
+            "error": None,
+        },
+    )
+
+
+@router.post("/reset-password")
+def reset_password_submit(
+    request: Request,
+    email: str = Form(...),
+    token: str = Form(...),
+    db: Session = Depends(get_db),
+) -> Any:
+    """Valida el token temporal, inicia sesión y redirige obligatoriamente a cambiar contraseña."""
+    user = consume_reset_token(db, email, token)
+    if user is None:
+        return templates.TemplateResponse(
+            request=request,
+            name="reset_password.html",
+            context={
+                "email": email,
+                "token": token,
+                "error": "La clave temporal es inválida, ya fue utilizada o ha expirado.",
+            },
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return _issue_session_redirect(user, "/change-password")
+
+
+@router.get("/change-password", response_class=HTMLResponse)
+def change_password_page(
+    request: Request,
+    current_user: AppUser = Depends(get_current_user_web_allow_password_change),
+) -> Any:
+    """Vista dentro de la plataforma exclusiva para definir clave tras recuperación."""
+    if not current_user.must_change_password:
+        return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="change_password.html",
+        context={
+            "current_user": current_user,
+            "active_page": "change_password",
+            "error": None,
+        },
+    )
+
+
+@router.post("/change-password")
+def change_password_submit(
+    request: Request,
+    new_password: str = Form(...),
+    confirm_password: str = Form(...),
+    current_user: AppUser = Depends(get_current_user_web_allow_password_change),
+    db: Session = Depends(get_db),
+) -> Any:
+    """Actualiza la contraseña únicamente cuando proviene de recuperación y desbloquea la app."""
+    if not current_user.must_change_password:
+        return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+
+    if new_password != confirm_password:
+        return templates.TemplateResponse(
+            request=request,
+            name="change_password.html",
+            context={
+                "current_user": current_user,
+                "active_page": "change_password",
+                "error": "Las contraseñas nuevas no coinciden.",
+            },
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        change_user_password(
+            db,
+            current_user,
+            new_password=new_password,
+        )
+    except ValidationBusinessError as exc:
+        return templates.TemplateResponse(
+            request=request,
+            name="change_password.html",
+            context={
+                "current_user": current_user,
+                "active_page": "change_password",
+                "error": str(exc),
+            },
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+
+
+@router.post("/logout")
+def logout_submit() -> RedirectResponse:
+    """Cierra la sesión eliminando la cookie de autenticación."""
+    settings = get_settings()
+    response = RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
+    response.delete_cookie(key=settings.cookie_name)
+    return response
+
+
+@router.get("/", response_class=HTMLResponse)
+def dashboard_page(
+    request: Request,
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Vista principal del Dashboard General."""
+    data = get_dashboard_data(db, include_value=(current_user.role == "Admon"))
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard.html",
+        context={
+            "current_user": current_user,
+            "active_page": "dashboard",
+            "dashboard": data,
+        },
+    )
+
+
+@router.get("/catalog", response_class=HTMLResponse)
+def catalog_page(
+    request: Request,
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Vista del Catálogo y Reglas de Stock."""
+    products = list_products(db)
+    return templates.TemplateResponse(
+        request=request,
+        name="catalog.html",
+        context={
+            "current_user": current_user,
+            "active_page": "catalog",
+            "products": products,
+            "error_message": None,
+        },
+    )
+
+
+@router.post("/catalog/products", response_class=HTMLResponse)
+def catalog_create_product(
+    request: Request,
+    code: str = Form(...),
+    name: str = Form(...),
+    type: str = Form(...),
+    min_quantity: str | None = Form(default="5"),
+    max_quantity: str | None = Form(default="100"),
+    height: str | None = Form(default=None),
+    width: str | None = Form(default=None),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Crea un producto vía HTMX (solo Admon) y retorna la tabla actualizada."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    payload = ProductCreate(
+        code=code,
+        name=name,
+        type="Plancha" if type == "Plancha" else "Unidad",
+        min_quantity=_parse_int(min_quantity, 5),
+        max_quantity=_parse_int(max_quantity, 100),
+        height=_parse_float(height),
+        width=_parse_float(width),
+    )
+    create_product(db, payload)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/catalog_table.html",
+        context={
+            "current_user": current_user,
+            "products": list_products(db),
+            "error_message": None,
+        },
+    )
+
+
+@router.post("/catalog/products/{product_id}/edit", response_class=HTMLResponse)
+def catalog_edit_product(
+    request: Request,
+    product_id: str,
+    code: str = Form(...),
+    name: str = Form(...),
+    type: str = Form(...),
+    min_quantity: str | None = Form(default="5"),
+    max_quantity: str | None = Form(default="100"),
+    height: str | None = Form(default=None),
+    width: str | None = Form(default=None),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Actualiza un producto vía HTMX (solo Admon) y retorna la tabla actualizada."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    error_msg: str | None = None
+    try:
+        payload = ProductUpdate(
+            code=code,
+            name=name,
+            type="Plancha" if type == "Plancha" else "Unidad",
+            min_quantity=_parse_int(min_quantity, 5),
+            max_quantity=_parse_int(max_quantity, 100),
+            height=_parse_float(height),
+            width=_parse_float(width),
+        )
+        update_product(db, product_id, payload)
+    except EntityNotFoundError as exc:
+        error_msg = str(exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/catalog_table.html",
+        context={
+            "current_user": current_user,
+            "products": list_products(db),
+            "error_message": error_msg,
+        },
+    )
+
+
+@router.delete("/catalog/products/{product_id}", response_class=HTMLResponse)
+def catalog_delete_product(
+    request: Request,
+    product_id: str,
+    force: bool = Query(default=True),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Elimina un producto vía HTMX (solo Admon) y retorna la tabla actualizada."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    error_msg: str | None = None
+    try:
+        delete_product(db, product_id, force=force)
+    except (EntityNotFoundError, ProductHasMovementsError) as exc:
+        error_msg = str(exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/catalog_table.html",
+        context={
+            "current_user": current_user,
+            "products": list_products(db),
+            "error_message": error_msg,
+        },
+    )
+
+
+@router.get("/movements", response_class=HTMLResponse)
+def movements_page(
+    request: Request,
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Vista de Gestión de Movimientos (Ingresos y Salidas)."""
+    return templates.TemplateResponse(
+        request=request,
+        name="movements.html",
+        context={
+            "current_user": current_user,
+            "active_page": "movements",
+            "products": list_products(db),
+            "movements": list_movements(db, limit=10),
+            "error_message": None,
+        },
+    )
+
+
+@router.post("/movements", response_class=HTMLResponse)
+def movements_create(
+    request: Request,
+    type: str = Form(...),
+    product_id: str = Form(...),
+    input_mode: str = Form(default="quantity"),
+    quantity: str | None = Form(default="0"),
+    height: str | None = Form(default=None),
+    width: str | None = Form(default=None),
+    warehouse: str = Form(default="Principal"),
+    notes: str | None = Form(default=None),
+    cost: str | None = Form(default=None),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Registra un movimiento vía HTMX (Admon o Empleado) y actualiza la tabla reciente."""
+    if current_user.role not in ("Admon", "Empleado"):
+        return _render_forbidden(request, current_user)
+
+    error_msg: str | None = None
+    try:
+        is_measure = input_mode == "measure"
+        payload = MovementCreate(
+            type="Ingreso" if type == "Ingreso" else "Salida",
+            product_id=product_id,
+            quantity=_parse_float(quantity) or 0.0,
+            height=_parse_float(height) if is_measure else None,
+            width=_parse_float(width) if is_measure else None,
+            warehouse=warehouse,
+            notes=notes,
+            cost=_parse_float(cost) if type == "Ingreso" else None,
+        )
+        create_movement(db, payload)
+    except (EntityNotFoundError, ValidationBusinessError, ValueError) as exc:
+        error_msg = str(exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/movements_recent.html",
+        context={
+            "current_user": current_user,
+            "movements": list_movements(db, limit=10),
+            "error_message": error_msg,
+        },
+    )
+
+
+@router.get("/search", response_class=HTMLResponse)
+def search_page(
+    request: Request,
+    search: str | None = Query(default=None),
+    movement_type: str = Query(default="Todos"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Vista de Búsqueda e Historial Unificado de Movimientos."""
+    movements = list_movements(
+        db,
+        search=search,
+        movement_type=movement_type,
+        start_date=_parse_date(start_date),
+        end_date=_parse_date(end_date),
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="history.html",
+        context={
+            "current_user": current_user,
+            "active_page": "search",
+            "movements": movements,
+            "search": search or "",
+            "filter_type": movement_type,
+            "start_date": start_date or "",
+            "end_date": end_date or "",
+        },
+    )
+
+
+@router.get("/search/table", response_class=HTMLResponse)
+def search_table_partial(
+    request: Request,
+    search: str | None = Query(default=None),
+    movement_type: str = Query(default="Todos"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    _current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Parcial HTMX con la tabla filtrada de historial."""
+    movements = list_movements(
+        db,
+        search=search,
+        movement_type=movement_type,
+        start_date=_parse_date(start_date),
+        end_date=_parse_date(end_date),
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/history_table.html",
+        context={"movements": movements},
+    )
+
+
+@router.get("/reports", response_class=HTMLResponse)
+def reports_page(
+    request: Request,
+    tab: ReportTab = Query(default="Ingreso"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    show_all: bool = Query(default=False),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Vista del Generador de Reportes (solo Admon)."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    ctx = _build_report_context(db, current_user, tab, start_date, end_date, show_all)
+    return templates.TemplateResponse(request=request, name="reports.html", context=ctx)
+
+
+@router.get("/reports/results", response_class=HTMLResponse)
+def reports_results_partial(
+    request: Request,
+    tab: ReportTab = Query(default="Ingreso"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    show_all: bool = Query(default=False),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Parcial HTMX con resultados de reportes por pestaña."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    ctx = _build_report_context(db, current_user, tab, start_date, end_date, show_all)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/reports_results.html",
+        context=ctx,
+    )
+
+
+@router.get("/reports/movements/{movement_id}/edit", response_class=HTMLResponse)
+def reports_edit_movement_modal(
+    request: Request,
+    movement_id: str,
+    tab: ReportTab = Query(default="Ingreso"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    show_all: bool = Query(default=False),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Retorna el modal HTMX para editar un movimiento desde Reportes (solo Admon)."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    movement = db.get(Movement, movement_id)
+    if movement is None:
+        return HTMLResponse("", status_code=status.HTTP_404_NOT_FOUND)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/movement_edit_modal.html",
+        context={
+            "movement": movement,
+            "active_tab": tab,
+            "start_date": start_date or "",
+            "end_date": end_date or "",
+            "show_all": show_all,
+        },
+    )
+
+
+@router.post("/reports/movements/{movement_id}", response_class=HTMLResponse)
+def reports_update_movement(
+    request: Request,
+    movement_id: str,
+    quantity: str = Form(...),
+    warehouse: str = Form(...),
+    notes: str | None = Form(default=None),
+    tab: ReportTab = Form(default="Ingreso"),
+    start_date: str | None = Form(default=None),
+    end_date: str | None = Form(default=None),
+    show_all: bool = Form(default=False),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Actualiza un movimiento desde Reportes y refresca la tabla."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    update_movement(
+        db,
+        movement_id,
+        MovementUpdate(
+            quantity=_parse_float(quantity) or 0.0,
+            warehouse=warehouse,
+            notes=notes,
+        ),
+    )
+    ctx = _build_report_context(db, current_user, tab, start_date, end_date, show_all)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/reports_results.html",
+        context=ctx,
+    )
+
+
+@router.delete("/reports/movements/{movement_id}", response_class=HTMLResponse)
+def reports_delete_movement(
+    request: Request,
+    movement_id: str,
+    tab: ReportTab = Query(default="Ingreso"),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    show_all: bool = Query(default=False),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Elimina un movimiento desde Reportes y refresca la tabla."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    delete_movement(db, movement_id)
+    ctx = _build_report_context(db, current_user, tab, start_date, end_date, show_all)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/reports_results.html",
+        context=ctx,
+    )
+
+
+@router.get("/admin", response_class=HTMLResponse)
+def admin_page(
+    request: Request,
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Vista de Administración de Usuarios (solo Admon)."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="admin.html",
+        context={
+            "current_user": current_user,
+            "active_page": "admin",
+            "users": list_users(db),
+            "error_message": None,
+        },
+    )
+
+
+@router.post("/admin/users", response_class=HTMLResponse)
+def admin_create_user(
+    request: Request,
+    name: str = Form(...),
+    email: str = Form(...),
+    role: str = Form(default="Empleado"),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Crea un usuario vía HTMX (solo Admon) sin asignar contraseña directa."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    error_msg: str | None = None
+    try:
+        valid_role = role if role in ("Admon", "Empleado", "Lector") else "Empleado"
+        create_user(
+            db,
+            UserCreate(
+                name=name,
+                email=email,
+                role=valid_role,  # type: ignore[arg-type]
+            ),
+        )
+    except (DuplicateEmailError, ValueError) as exc:
+        error_msg = str(exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/admin_users_table.html",
+        context={
+            "current_user": current_user,
+            "users": list_users(db),
+            "error_message": error_msg,
+        },
+    )
+
+
+@router.post("/admin/users/{user_id}/edit", response_class=HTMLResponse)
+def admin_update_user(
+    request: Request,
+    user_id: str,
+    name: str = Form(...),
+    email: str = Form(...),
+    role: str = Form(default="Empleado"),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Actualiza datos y rol de un usuario vía HTMX (solo Admon)."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    error_msg: str | None = None
+    try:
+        valid_role = role if role in ("Admon", "Empleado", "Lector") else "Empleado"
+        update_user(
+            db,
+            user_id,
+            UserUpdate(
+                name=name,
+                email=email,
+                role=valid_role,  # type: ignore[arg-type]
+            ),
+        )
+    except (EntityNotFoundError, DuplicateEmailError, ValidationBusinessError, ValueError) as exc:
+        error_msg = str(exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/admin_users_table.html",
+        context={
+            "current_user": current_user,
+            "users": list_users(db),
+            "error_message": error_msg,
+        },
+    )
+
+
+@router.delete("/admin/users/{user_id}", response_class=HTMLResponse)
+def admin_delete_user(
+    request: Request,
+    user_id: str,
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Elimina un usuario vía HTMX (solo Admon) y actualiza la tabla."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    error_msg: str | None = None
+    try:
+        delete_user(db, user_id, current_user_id=current_user.id)
+    except (EntityNotFoundError, ValidationBusinessError) as exc:
+        error_msg = str(exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/admin_users_table.html",
+        context={
+            "current_user": current_user,
+            "users": list_users(db),
+            "error_message": error_msg,
+        },
+    )
+
+
+@router.post("/admin/users/{user_id}/reset-token", response_class=HTMLResponse)
+def admin_generate_user_reset_token(
+    request: Request,
+    user_id: str,
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Genera una clave temporal para un usuario y abre el modal de gestión (solo Admon)."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    target_user = db.get(AppUser, user_id)
+    if target_user is None:
+        return HTMLResponse(
+            '<div class="p-4 text-sm text-red-600">Usuario no encontrado.</div>',
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    settings = get_settings()
+    raw_token, _record = create_reset_token_for_user(
+        db,
+        target_user,
+        created_by_id=current_user.id,
+    )
+    base_url = str(request.base_url).rstrip("/")
+    reset_url = build_reset_url(target_user.email, raw_token, base_url=base_url)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/admin_reset_token_modal.html",
+        context={
+            "target_user": target_user,
+            "token": raw_token,
+            "reset_url": reset_url,
+            "expires_minutes": settings.reset_token_expire_minutes,
+        },
+    )
+
+
+@router.post("/admin/users/{user_id}/send-reset-email", response_class=HTMLResponse)
+def admin_send_user_reset_email(
+    request: Request,
+    user_id: str,
+    token: str = Form(...),
+    reset_url: str = Form(...),
+    current_user: AppUser = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Envía por correo la clave temporal generada previamente por el administrador."""
+    if current_user.role != "Admon":
+        return _render_forbidden(request, current_user)
+
+    target_user = db.get(AppUser, user_id)
+    if target_user is None:
+        return HTMLResponse(
+            '<div class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">Usuario no encontrado.</div>',
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    active_record = verify_active_token_for_user(db, target_user.id, token)
+    if active_record is None:
+        return HTMLResponse(
+            '<div class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">Esta clave ya expiró o fue invalidada. Genera una nueva.</div>',
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    settings = get_settings()
+    email_sent, email_message = send_reset_token_email(
+        to_email=target_user.email,
+        user_name=target_user.name,
+        token=token,
+        reset_url=reset_url,
+        expires_minutes=settings.reset_token_expire_minutes,
+        generated_by_admin=True,
+    )
+
+    safe_msg = html.escape(email_message)
+    if email_sent:
+        return HTMLResponse(
+            f'<div class="p-3 rounded-lg bg-green-50 border border-green-200 text-green-800 text-xs">{safe_msg}</div>'
+        )
+    return HTMLResponse(
+        f'<div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">{safe_msg} Puedes copiar la clave o el enlace arriba y compartirlo manualmente.</div>'
+    )

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Reportes - DaymStock{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+  <div class="flex justify-between items-center">
+    <h2 class="text-3xl font-bold text-gray-800">Generador de Reportes</h2>
+  </div>
+
+  <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100">
+    <form
+      id="report-filters-form"
+      hx-get="/reports/results"
+      hx-target="#reports-results-container"
+      hx-swap="innerHTML"
+      class="flex flex-col lg:flex-row gap-6 items-end mb-2"
+    >
+      <input type="hidden" name="tab" id="report-tab-input" value="{{ active_tab or 'Ingreso' }}" />
+      <input type="hidden" name="show_all" id="report-show-all-input" value="{{ 'true' if show_all else 'false' }}" />
+
+      <div class="w-full lg:w-1/4">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Fecha Inicio</label>
+        <div class="relative">
+          <i data-lucide="calendar" class="w-[18px] h-[18px] absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+          <input
+            id="report-start-date"
+            name="start_date"
+            type="date"
+            value="{{ start_date or '' }}"
+            onchange="onReportDateChange()"
+            class="pl-10 w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+      </div>
+
+      <div class="w-full lg:w-1/4">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Fecha Fin</label>
+        <div class="relative">
+          <i data-lucide="calendar" class="w-[18px] h-[18px] absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+          <input
+            id="report-end-date"
+            name="end_date"
+            type="date"
+            value="{{ end_date or '' }}"
+            onchange="onReportDateChange()"
+            class="pl-10 w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+      </div>
+
+      <div class="w-full lg:w-1/2 flex flex-col sm:flex-row gap-3">
+        <button
+          id="report-generate-btn"
+          type="button"
+          onclick="generateRangeReport()"
+          disabled
+          class="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white py-2 px-3 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm text-sm font-medium"
+        >
+          <i data-lucide="play-circle" class="w-4 h-4"></i>
+          Generar Reporte
+        </button>
+
+        <button
+          type="button"
+          onclick="generateShowAllReport()"
+          class="flex-1 bg-gray-800 hover:bg-gray-900 text-white py-2 px-3 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm text-sm font-medium"
+        >
+          <i data-lucide="eye" class="w-4 h-4"></i>
+          Ver Histórico
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div id="reports-results-container">
+    {% include "partials/reports_results.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function onReportDateChange() {
+    const start = document.getElementById('report-start-date').value;
+    const end = document.getElementById('report-end-date').value;
+    const btn = document.getElementById('report-generate-btn');
+    btn.disabled = !(start && end);
+    document.getElementById('report-show-all-input').value = 'false';
+  }
+
+  function generateRangeReport() {
+    document.getElementById('report-show-all-input').value = 'false';
+    htmx.trigger('#report-filters-form', 'submit');
+  }
+
+  function generateShowAllReport() {
+    document.getElementById('report-start-date').value = '';
+    document.getElementById('report-end-date').value = '';
+    document.getElementById('report-generate-btn').disabled = true;
+    document.getElementById('report-show-all-input').value = 'true';
+    htmx.trigger('#report-filters-form', 'submit');
+  }
+
+  function switchReportTab(tab) {
+    document.getElementById('report-tab-input').value = tab;
+    htmx.trigger('#report-filters-form', 'submit');
+  }
+</script>
+{% endblock %}
