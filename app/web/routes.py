@@ -170,6 +170,7 @@ def _issue_session_redirect(user: AppUser, target_url: str) -> RedirectResponse:
         value=token,
         httponly=True,
         samesite="lax",
+        secure=settings.is_production,
         max_age=settings.access_token_expire_minutes * 60,
     )
     return response
