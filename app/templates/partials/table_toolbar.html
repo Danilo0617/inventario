@@ -1,0 +1,71 @@
+<div class="dt-toolbar flex flex-wrap items-center justify-end gap-1.5 ml-auto">
+  <!-- Show / Hide Filters -->
+  <button
+    type="button"
+    data-dt-toggle-filter
+    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 bg-white/80 text-gray-500 hover:text-gray-800 hover:bg-gray-100 hover:border-gray-300 transition-colors"
+    title="Mostrar u ocultar filtros por columna"
+  >
+    <i data-lucide="filter" class="w-3.5 h-3.5"></i>
+    <span data-dt-filter-label>Show filters</span>
+    <span
+      data-dt-filter-badge
+      class="hidden ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-blue-600 text-white"
+    >0</span>
+  </button>
+
+  <!-- Hide Columns Dropdown -->
+  <div class="relative" data-dt-columns-wrapper>
+    <button
+      type="button"
+      data-dt-columns-btn
+      aria-expanded="false"
+      class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 bg-white/80 text-gray-500 hover:text-gray-800 hover:bg-gray-100 hover:border-gray-300 transition-colors"
+      title="Mostrar u ocultar columnas"
+    >
+      <i data-lucide="columns-3" class="w-3.5 h-3.5"></i>
+      <span>Hide columns</span>
+      <span
+        data-dt-columns-badge
+        class="hidden ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-gray-800 text-white"
+      >0</span>
+    </button>
+
+    <div
+      data-dt-columns-menu
+      class="hidden absolute right-0 mt-2 w-60 bg-white rounded-lg shadow-xl border border-gray-200 z-30 py-2"
+    >
+      <div class="px-3 pb-2 mb-1 border-b border-gray-100 flex items-center justify-between">
+        <span class="text-xs font-semibold text-gray-700">Columnas</span>
+        <button
+          type="button"
+          data-dt-columns-show-all
+          class="text-[11px] font-medium text-blue-600 hover:text-blue-800"
+        >
+          Mostrar todas
+        </button>
+      </div>
+      <div data-dt-columns-list class="max-h-64 overflow-y-auto px-2 space-y-0.5"></div>
+    </div>
+  </div>
+
+  <!-- Search Input -->
+  <div class="relative">
+    <i data-lucide="search" class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"></i>
+    <input
+      type="text"
+      data-dt-search
+      placeholder="Search..."
+      aria-label="Search"
+      class="pl-8 pr-7 py-1.5 w-36 sm:w-44 focus:w-52 sm:focus:w-60 text-xs bg-white/80 text-gray-700 border border-gray-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 placeholder-gray-400 transition-all"
+    />
+    <button
+      type="button"
+      data-dt-search-clear
+      class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+      title="Limpiar búsqueda"
+    >
+      <i data-lucide="x" class="w-3.5 h-3.5"></i>
+    </button>
+  </div>
+</div>

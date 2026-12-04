@@ -1,4 +1,11 @@
-<div class="bg-white rounded-lg shadow overflow-hidden border border-gray-200">
+<div data-datatable data-datatable-id="history-table" class="bg-white rounded-lg shadow border border-gray-200">
+  <div class="px-4 md:px-6 py-3.5 border-b border-gray-200 bg-gray-50 rounded-t-lg flex flex-wrap items-center justify-between gap-3">
+    <h3 class="text-lg font-semibold text-gray-700 flex items-center gap-2">
+      <i data-lucide="list" class="w-5 h-5 text-blue-600"></i>
+      Registros de Movimientos
+    </h3>
+    {% include "partials/table_toolbar.html" %}
+  </div>
   <div class="overflow-x-auto">
     <table class="min-w-full divide-y divide-gray-200">
       <thead class="bg-gray-50">
@@ -41,7 +48,7 @@
           </td>
         </tr>
         {% else %}
-        <tr>
+        <tr data-empty-row="true">
           <td colspan="6" class="px-6 py-10 text-center text-gray-500 italic">
             No se encontraron registros que coincidan con los filtros.
           </td>
@@ -50,4 +57,5 @@
       </tbody>
     </table>
   </div>
+  {% include "partials/table_footer.html" %}
 </div>

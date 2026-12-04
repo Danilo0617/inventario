@@ -1,13 +1,15 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.api import api_router
 from app.core.config import get_settings
-from app.core.database import Base, SessionLocal, engine, ensure_schema_columns
+from app.core.database import Base, SessionLocal, engine, ensure_schema_columns, get_db
 from app.core.security import WebAuthRedirect, WebPasswordChangeRequired
 from app.services.user_service import seed_default_admin
 from app.web.routes import router as web_router
@@ -25,7 +27,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-def create_app() -> FastAPI:
+def create_app(init_db: bool = True) -> FastAPI:
     """Construye y configura la instancia principal de FastAPI."""
     settings = get_settings()
     app = FastAPI(
@@ -35,7 +37,7 @@ def create_app() -> FastAPI:
             "API REST y aplicación web para la gestión de inventario DaymStock "
             "(FastAPI + SQLAlchemy + Jinja2 + HTMX)."
         ),
-        lifespan=lifespan,
+        lifespan=lifespan if init_db else None,
     )
 
     @app.exception_handler(WebAuthRedirect)
@@ -51,8 +53,9 @@ def create_app() -> FastAPI:
         return RedirectResponse(url="/change-password", status_code=status.HTTP_302_FOUND)
 
     @app.get("/health", tags=["Sistema"])
-    def health_check() -> JSONResponse:
-        """Verifica que el servidor y la configuración de base de datos estén activos."""
+    def health_check(db: Session = Depends(get_db)) -> JSONResponse:
+        """Verifica que el servidor y la conexión real a Supabase/PostgreSQL estén activos."""
+        db.execute(text("SELECT 1"))
         return JSONResponse(
             content={
                 "status": "ok",

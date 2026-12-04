@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     secret_key: str = "dev-secret-key-change-in-production"
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 480
-    database_url: str = "sqlite:///./inventario.db"
+    database_url: str = ""
     cookie_name: str = "daymstock_token"
     app_base_url: str = "http://127.0.0.1:8000"
     reset_token_expire_minutes: int = 30
@@ -39,23 +39,27 @@ class Settings(BaseSettings):
 
     @property
     def normalized_database_url(self) -> str:
-        """Normaliza esquemas postgres:// o postgresql:// para usar el driver psycopg v3."""
+        """Valida y normaliza la URL de PostgreSQL / Supabase para el driver psycopg v3."""
         url = self.database_url.strip()
+        if not url:
+            raise ValueError(
+                "DATABASE_URL no está configurada. Define la URI de PostgreSQL/Supabase en .env."
+            )
         if url.startswith("postgres://"):
             return "postgresql+psycopg://" + url[len("postgres://") :]
         if url.startswith("postgresql://"):
             return "postgresql+psycopg://" + url[len("postgresql://") :]
-        return url
+        if url.startswith("postgresql+psycopg://"):
+            return url
+        raise ValueError(
+            "Solo se admite PostgreSQL / Supabase en DATABASE_URL "
+            "(debe iniciar con postgres://, postgresql:// o postgresql+psycopg://)."
+        )
 
     @property
     def database_backend(self) -> str:
-        """Retorna el tipo de motor de base de datos activo ('sqlite' o 'postgresql')."""
-        url = self.normalized_database_url.lower()
-        if url.startswith("sqlite"):
-            return "sqlite"
-        if url.startswith("postgresql"):
-            return "postgresql"
-        return url.split(":", 1)[0]
+        """Retorna el motor de base de datos activo ('postgresql')."""
+        return "postgresql"
 
 
 @lru_cache

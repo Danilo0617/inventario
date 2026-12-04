@@ -1,0 +1,57 @@
+<div class="dt-footer px-4 md:px-6 py-3 border-t border-gray-200 bg-gray-50 rounded-b-lg flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-600">
+  <div class="flex items-center gap-2">
+    <label class="font-medium text-gray-600 whitespace-nowrap">Rows per page:</label>
+    <select
+      data-dt-page-size
+      aria-label="Rows per page"
+      class="bg-white border border-gray-300 rounded-md px-2 py-1 text-xs font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    >
+      <option value="5">5</option>
+      <option value="10" selected>10</option>
+      <option value="25">25</option>
+      <option value="50">50</option>
+      <option value="100">100</option>
+      <option value="all">All</option>
+    </select>
+  </div>
+
+  <div class="flex items-center gap-3">
+    <span data-dt-range class="text-gray-500 font-medium whitespace-nowrap">0–0 of 0</span>
+
+    <div class="inline-flex items-center gap-1">
+      <button
+        type="button"
+        data-dt-first
+        class="p-1.5 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        title="Primera página"
+      >
+        <i data-lucide="chevrons-left" class="w-3.5 h-3.5"></i>
+      </button>
+      <button
+        type="button"
+        data-dt-prev
+        class="p-1.5 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        title="Página anterior"
+      >
+        <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+      </button>
+      <span data-dt-page-info class="px-2 font-semibold text-gray-700 whitespace-nowrap">1 / 1</span>
+      <button
+        type="button"
+        data-dt-next
+        class="p-1.5 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        title="Página siguiente"
+      >
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+      </button>
+      <button
+        type="button"
+        data-dt-last
+        class="p-1.5 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        title="Última página"
+      >
+        <i data-lucide="chevrons-right" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+  </div>
+</div>

@@ -78,8 +78,8 @@ def db_session(tmp_path: Path) -> Generator[Session, None, None]:
 
 @pytest.fixture()
 def client(db_session: Session) -> Generator[TestClient, None, None]:
-    """Cliente HTTP de pruebas conectado a la base SQLite temporal."""
-    app = create_app()
+    """Cliente HTTP de pruebas conectado a la base temporal aislada (sin tocar Supabase)."""
+    app = create_app(init_db=False)
 
     def _override_get_db() -> Generator[Session, None, None]:
         yield db_session

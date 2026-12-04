@@ -6,7 +6,7 @@ Sistema de gestión de inventario migrado íntegramente a **Python** con **FastA
 
 - **Backend y APIs REST:** FastAPI + Pydantic v2 + Swagger/OpenAPI automático (`/docs`)
 - **Interfaz Web:** Jinja2 + HTMX + Tailwind CSS + Lucide Icons
-- **Base de datos y ORM:** SQLAlchemy 2.0 + Alembic (compatible con **SQLite** local y **PostgreSQL / Supabase**)
+- **Base de datos y ORM:** SQLAlchemy 2.0 + Alembic conectado exclusivamente a **PostgreSQL / Supabase**
 - **Autenticación y Seguridad:** Argon2 (`pwdlib`) + JWT (`PyJWT`) en Bearer Token y cookie `HttpOnly`
 - **Exportación de Reportes:** `ReportLab` (PDF) y `OpenPyXL` (Excel `.xlsx`)
 - **Pruebas:** `pytest` + `httpx`
@@ -28,11 +28,11 @@ Sistema de gestión de inventario migrado íntegramente a **Python** con **FastA
    *(O con `uv`: `uv pip install --python .venv\Scripts\python.exe -r requirements.txt`)*
 
 3. **Configurar variables de entorno:**
-   Copia `.env.example` a `.env` (por defecto ya usa `DATABASE_URL=sqlite:///./inventario.db`):
+   Copia `.env.example` a `.env` y configura `DATABASE_URL` con tu URI de **Supabase (PostgreSQL)**:
    ```env
    APP_NAME=DaymStock Inventario
    SECRET_KEY=cambia-esta-clave-secreta-en-produccion
-   DATABASE_URL=sqlite:///./inventario.db
+   DATABASE_URL=postgresql+psycopg://postgres.PROJECT_REF:TU_PASSWORD@aws-1-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require
    APP_BASE_URL=http://127.0.0.1:8000
    RESET_TOKEN_EXPIRE_MINUTES=30
    # Opcional para envío real de correos de recuperación:
@@ -57,15 +57,9 @@ Sistema de gestión de inventario migrado íntegramente a **Python** con **FastA
 
 ---
 
-## Conexión a PostgreSQL / Supabase y Migraciones
+## Migraciones en Supabase / PostgreSQL
 
-Para usar tu base de datos PostgreSQL de Supabase, cambia `DATABASE_URL` en `.env`:
-
-```env
-DATABASE_URL=postgresql+psycopg://postgres:TU_PASSWORD@db.TU_PROJECT_REF.supabase.co:5432/postgres?sslmode=require
-```
-
-Para ejecutar migraciones con Alembic:
+Con `DATABASE_URL` configurada en `.env`, ejecuta migraciones con Alembic:
 
 ```powershell
 alembic upgrade head

@@ -1,6 +1,8 @@
 {% set tab = active_tab or 'Ingreso' %}
 {% set has_results = is_generated %}
 {% set export_query = "tab=" ~ tab ~ ("&show_all=true" if show_all else ("&start_date=" ~ (start_date or "") ~ "&end_date=" ~ (end_date or ""))) %}
+{% set full_export_query = "show_all=true" if show_all else ("start_date=" ~ (start_date or "") ~ "&end_date=" ~ (end_date or "")) %}
+{% set total_records = (ingreso_count or 0) + (salida_count or 0) %}
 {% set preview_count = differences|length if tab == 'Diferencia' else movements|length %}
 
 {% if show_all and is_generated %}
@@ -47,31 +49,46 @@
   </div>
 
   <div class="flex gap-4 mb-4 justify-end">
-    {% if has_results and preview_count > 0 %}
+    {% if has_results and total_records > 0 %}
     <a
-      href="/api/v1/reports/export/excel?{{ export_query }}"
+      href="/api/v1/reports/export/excel?{{ full_export_query }}"
+      title="Descarga Ingresos, Salidas, Diferencia de Medidas y Hoja de Totales"
       class="bg-green-600 hover:bg-green-700 text-white py-2 px-4 rounded flex items-center gap-2 text-sm transition-colors shadow-sm"
     >
-      <i data-lucide="file-down" class="w-4 h-4"></i> Excel
+      <i data-lucide="file-down" class="w-4 h-4"></i> Excel Completo
     </a>
     <a
-      href="/api/v1/reports/export/pdf?{{ export_query }}"
+      href="/api/v1/reports/export/pdf?{{ full_export_query }}"
+      title="Descarga Ingresos, Salidas, Diferencia de Medidas y Hoja de Totales"
       class="bg-red-600 hover:bg-red-700 text-white py-2 px-4 rounded flex items-center gap-2 text-sm transition-colors shadow-sm"
     >
-      <i data-lucide="file-down" class="w-4 h-4"></i> PDF
+      <i data-lucide="file-down" class="w-4 h-4"></i> PDF Completo
     </a>
     {% else %}
     <span class="bg-gray-300 text-white py-2 px-4 rounded flex items-center gap-2 text-sm cursor-not-allowed">
-      <i data-lucide="file-down" class="w-4 h-4"></i> Excel
+      <i data-lucide="file-down" class="w-4 h-4"></i> Excel Completo
     </span>
     <span class="bg-gray-300 text-white py-2 px-4 rounded flex items-center gap-2 text-sm cursor-not-allowed">
-      <i data-lucide="file-down" class="w-4 h-4"></i> PDF
+      <i data-lucide="file-down" class="w-4 h-4"></i> PDF Completo
     </span>
     {% endif %}
   </div>
 
-  <div class="overflow-x-auto border rounded-lg bg-white shadow-sm">
-    <table class="min-w-full divide-y divide-gray-200">
+  <div data-datatable data-datatable-id="reports-{{ tab }}" class="bg-white rounded-lg shadow-sm border border-gray-200">
+    <div class="px-4 md:px-6 py-3.5 border-b border-gray-200 bg-gray-50 rounded-t-lg flex flex-wrap items-center justify-between gap-3">
+      <h3 class="text-base font-semibold text-gray-700">
+        {% if tab == 'Diferencia' %}
+        Diferencia de Medidas
+        {% elif tab == 'Salida' %}
+        Reporte de Salidas
+        {% else %}
+        Reporte de Ingresos
+        {% endif %}
+      </h3>
+      {% include "partials/table_toolbar.html" %}
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-gray-200">
       <thead class="bg-gray-50">
         <tr>
           {% if tab == 'Diferencia' %}
@@ -93,7 +110,7 @@
           {% endif %}
           <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Almacén</th>
           <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notas</th>
-          <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+          <th data-no-filter="true" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
           {% endif %}
         </tr>
       </thead>
@@ -170,7 +187,7 @@
             {% endfor %}
           {% endif %}
         {% else %}
-        <tr>
+        <tr data-empty-row="true">
           <td colspan="8" class="px-6 py-16 text-center text-gray-500">
             {% if not has_results %}
             <div class="flex flex-col items-center gap-3">
@@ -188,5 +205,7 @@
         {% endif %}
       </tbody>
     </table>
+    </div>
+    {% include "partials/table_footer.html" %}
   </div>
 </div>
