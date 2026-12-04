@@ -82,3 +82,16 @@ alembic upgrade head
 ```powershell
 pytest -v
 ```
+
+---
+
+## Despliegue en Render + Supabase
+
+El repositorio incluye [`render.yaml`](render.yaml) para desplegar la aplicación en **Render** usando la rama `main`:
+
+1. En Render, selecciona **New -> Blueprint**, conecta el repositorio y confirma el servicio `daymstock-inventario`.
+2. Configura `DATABASE_URL` usando la URI **Session Pooler** de Supabase (`*.pooler.supabase.com:5432` con `?sslmode=require`) para asegurar compatibilidad IPv4 desde Render.
+3. Variables recomendadas en el entorno de Render:
+   - `DATABASE_URL`: URI PostgreSQL (Session Pooler de Supabase).
+   - `APP_BASE_URL` *(opcional)*: URL pública asignada por Render (si se omite, la aplicación usa automáticamente `RENDER_EXTERNAL_URL`).
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` *(opcionales para envío real de correos)*.

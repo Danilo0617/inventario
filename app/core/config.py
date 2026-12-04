@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     database_url: str = ""
     cookie_name: str = "daymstock_token"
     app_base_url: str = "http://127.0.0.1:8000"
+    render_external_url: str = ""
     reset_token_expire_minutes: int = 30
     smtp_host: str = ""
     smtp_port: int = 587
@@ -31,6 +32,22 @@ class Settings(BaseSettings):
     smtp_from_email: str = ""
     smtp_use_tls: bool = True
     smtp_use_ssl: bool = False
+
+    @property
+    def is_production(self) -> bool:
+        """Indica si la aplicación corre en modo producción."""
+        return self.app_env.strip().lower() == "production"
+
+    @property
+    def public_base_url(self) -> str:
+        """Retorna la URL pública base priorizando APP_BASE_URL y luego RENDER_EXTERNAL_URL."""
+        custom = self.app_base_url.strip().rstrip("/")
+        if custom and custom != "http://127.0.0.1:8000":
+            return custom
+        render_url = self.render_external_url.strip().rstrip("/")
+        if render_url:
+            return render_url
+        return custom or "http://127.0.0.1:8000"
 
     @property
     def smtp_configured(self) -> bool:

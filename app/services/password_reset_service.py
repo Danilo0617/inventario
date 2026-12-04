@@ -34,7 +34,7 @@ def generate_readable_token() -> str:
 def build_reset_url(email: str, token: str, base_url: str | None = None) -> str:
     """Construye la URL directa para ingresar con el token temporal."""
     settings = get_settings()
-    base = (base_url or settings.app_base_url).rstrip("/")
+    base = (base_url or settings.public_base_url).rstrip("/")
     return f"{base}/reset-password?email={quote(email)}&token={quote(token)}"
 
 
