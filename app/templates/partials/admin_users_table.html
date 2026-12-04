@@ -4,7 +4,14 @@
 </div>
 {% endif %}
 
-<div class="bg-white rounded-lg shadow overflow-hidden border border-gray-200">
+<div data-datatable data-datatable-id="admin-users-table" class="bg-white rounded-lg shadow border border-gray-200">
+  <div class="px-4 md:px-6 py-3.5 border-b border-gray-200 bg-gray-50 rounded-t-lg flex flex-wrap items-center justify-between gap-3">
+    <h3 class="text-lg font-semibold text-gray-700 flex items-center gap-2">
+      <i data-lucide="users" class="w-5 h-5 text-purple-600"></i>
+      Lista de Usuarios
+    </h3>
+    {% include "partials/table_toolbar.html" %}
+  </div>
   <div class="overflow-x-auto">
     <table class="min-w-full divide-y divide-gray-200">
       <thead class="bg-gray-50">
@@ -12,7 +19,7 @@
           <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Usuario</th>
           <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
           <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rol</th>
-          <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+          <th data-no-filter="true" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
         </tr>
       </thead>
       <tbody class="bg-white divide-y divide-gray-200">
@@ -81,7 +88,7 @@
           </td>
         </tr>
         {% else %}
-        <tr>
+        <tr data-empty-row="true">
           <td colspan="4" class="px-6 py-10 text-center text-gray-500">
             No hay usuarios registrados.
           </td>
@@ -90,4 +97,5 @@
       </tbody>
     </table>
   </div>
+  {% include "partials/table_footer.html" %}
 </div>

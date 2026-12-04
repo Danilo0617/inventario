@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}Inicio - DaymStock{% endblock %}
+
+{% block content %}
+{% from "partials/logo.html" import daym_logo %}
+{% set is_admin = current_user.role == "Admon" %}
+{% set can_edit_movements = current_user.role in ["Admon", "Empleado"] %}
+
+<div class="space-y-6">
+  <!-- Banner de Bienvenida -->
+  <section class="bg-[#001f3f] rounded-2xl shadow-lg text-white p-6 md:p-8 relative overflow-hidden">
+    <div class="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-white/5 pointer-events-none"></div>
+    <div class="absolute -right-4 -bottom-16 w-40 h-40 rounded-full bg-blue-400/10 pointer-events-none"></div>
+
+    <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+      <div class="space-y-3 max-w-2xl">
+        <div class="flex flex-wrap items-center gap-3">
+          {{ daym_logo("h-12 w-auto") }}
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-medium uppercase tracking-wider text-blue-200">
+              Sistema de Gestión de Inventario
+            </span>
+            <span class="text-[11px] font-semibold uppercase tracking-wider bg-white/15 border border-white/20 text-blue-100 px-2.5 py-0.5 rounded-full">
+              {{ current_user.role }}
+            </span>
+          </div>
+        </div>
+
+        <h1 class="text-2xl md:text-3xl font-bold tracking-tight">
+          ¡Bienvenido(a), {{ current_user.name }}!
+        </h1>
+
+        <p class="text-sm md:text-base text-blue-100 leading-relaxed">
+          {% if is_admin %}
+            Tienes acceso completo para supervisar el inventario, gestionar el catálogo, generar reportes y administrar usuarios.
+          {% elif current_user.role == "Empleado" %}
+            Puedes consultar el estado del inventario, revisar el catálogo y registrar movimientos de entrada y salida.
+          {% else %}
+            Tienes acceso de solo lectura para consultar el estado del inventario, el catálogo y el historial de movimientos.
+          {% endif %}
+        </p>
+
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <a
+            href="/catalog"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#001f3f] hover:bg-blue-50 font-semibold text-sm shadow-sm transition-colors"
+          >
+            <i data-lucide="package" class="w-4 h-4"></i>
+            <span>Ver Catálogo</span>
+          </a>
+
+          {% if can_edit_movements %}
+          <a
+            href="/movements"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-medium text-sm transition-colors"
+          >
+            <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+            <span>Registrar Movimiento</span>
+          </a>
+          {% else %}
+          <a
+            href="/search"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-medium text-sm transition-colors"
+          >
+            <i data-lucide="search" class="w-4 h-4"></i>
+            <span>Buscar Historial</span>
+          </a>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Resumen compacto (sin datos financieros) -->
+      <div class="grid grid-cols-3 gap-3 lg:min-w-[340px]">
+        <div class="bg-white/10 border border-white/15 rounded-xl p-3.5 text-center backdrop-blur-sm">
+          <p class="text-[11px] uppercase tracking-wider text-blue-200 font-medium">Productos</p>
+          <p class="mt-1 text-xl md:text-2xl font-bold text-white">{{ format_number(home_stats.total_products, 0) }}</p>
+          <p class="text-[10px] text-blue-200/80">Registrados</p>
+        </div>
+        <div class="bg-white/10 border border-white/15 rounded-xl p-3.5 text-center backdrop-blur-sm">
+          <p class="text-[11px] uppercase tracking-wider text-blue-200 font-medium">Movimientos</p>
+          <p class="mt-1 text-xl md:text-2xl font-bold text-white">{{ format_number(home_stats.total_movements, 0) }}</p>
+          <p class="text-[10px] text-blue-200/80">Registrados</p>
+        </div>
+        <div class="bg-white/10 border border-white/15 rounded-xl p-3.5 text-center backdrop-blur-sm">
+          <p class="text-[11px] uppercase tracking-wider text-blue-200 font-medium">Stock bajo</p>
+          <p class="mt-1 text-xl md:text-2xl font-bold {{ 'text-amber-300' if home_stats.low_stock_count > 0 else 'text-white' }}">
+            {{ format_number(home_stats.low_stock_count, 0) }}
+          </p>
+          <p class="text-[10px] text-blue-200/80">Productos</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Accesos Rápidos -->
+  <section class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-lg font-bold text-gray-800">Accesos Rápidos</h2>
+      <span class="text-xs text-gray-500">Módulos disponibles para tu rol</span>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <a
+        href="/catalog"
+        class="group bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:shadow-md hover:border-blue-300 transition-all flex items-start gap-4"
+      >
+        <div class="p-3 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-[#001f3f] group-hover:text-white transition-colors shrink-0">
+          <i data-lucide="package" class="w-6 h-6"></i>
+        </div>
+        <div class="min-w-0">
+          <h3 class="font-semibold text-gray-800 group-hover:text-[#001f3f] transition-colors">Catálogo</h3>
+          <p class="text-xs text-gray-500 mt-1 leading-relaxed">
+            Consulta materiales, medidas y reglas de stock mínimo y máximo.
+          </p>
+        </div>
+      </a>
+
+      <a
+        href="/movements"
+        class="group bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:shadow-md hover:border-blue-300 transition-all flex items-start gap-4"
+      >
+        <div class="p-3 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-[#001f3f] group-hover:text-white transition-colors shrink-0">
+          <i data-lucide="arrow-left-right" class="w-6 h-6"></i>
+        </div>
+        <div class="min-w-0">
+          <h3 class="font-semibold text-gray-800 group-hover:text-[#001f3f] transition-colors">Movimientos</h3>
+          <p class="text-xs text-gray-500 mt-1 leading-relaxed">
+            Revisa entradas y salidas recientes{% if can_edit_movements %} y registra nuevos movimientos{% endif %}.
+          </p>
+        </div>
+      </a>
+
+      <a
+        href="/search"
+        class="group bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:shadow-md hover:border-blue-300 transition-all flex items-start gap-4"
+      >
+        <div class="p-3 rounded-xl bg-amber-50 text-amber-600 group-hover:bg-[#001f3f] group-hover:text-white transition-colors shrink-0">
+          <i data-lucide="search" class="w-6 h-6"></i>
+        </div>
+        <div class="min-w-0">
+          <h3 class="font-semibold text-gray-800 group-hover:text-[#001f3f] transition-colors">Buscar</h3>
+          <p class="text-xs text-gray-500 mt-1 leading-relaxed">
+            Filtra el historial completo de movimientos por fechas, producto o tipo.
+          </p>
+        </div>
+      </a>
+
+      {% if is_admin %}
+      <a
+        href="/reports"
+        class="group bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:shadow-md hover:border-blue-300 transition-all flex items-start gap-4"
+      >
+        <div class="p-3 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-[#001f3f] group-hover:text-white transition-colors shrink-0">
+          <i data-lucide="file-text" class="w-6 h-6"></i>
+        </div>
+        <div class="min-w-0">
+          <h3 class="font-semibold text-gray-800 group-hover:text-[#001f3f] transition-colors">Reportes</h3>
+          <p class="text-xs text-gray-500 mt-1 leading-relaxed">
+            Genera balances de diferencias, consultas detalladas y exportaciones en PDF.
+          </p>
+        </div>
+      </a>
+
+      <a
+        href="/admin"
+        class="group bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:shadow-md hover:border-blue-300 transition-all flex items-start gap-4"
+      >
+        <div class="p-3 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-[#001f3f] group-hover:text-white transition-colors shrink-0">
+          <i data-lucide="users" class="w-6 h-6"></i>
+        </div>
+        <div class="min-w-0">
+          <h3 class="font-semibold text-gray-800 group-hover:text-[#001f3f] transition-colors">Administrador</h3>
+          <p class="text-xs text-gray-500 mt-1 leading-relaxed">
+            Gestiona cuentas de usuarios, roles de acceso y claves temporales.
+          </p>
+        </div>
+      </a>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

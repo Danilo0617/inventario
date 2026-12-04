@@ -4,10 +4,13 @@
 </div>
 {% endif %}
 
-<div class="bg-white rounded-lg shadow overflow-hidden border border-gray-100">
-  <div class="px-4 md:px-6 py-4 border-b border-gray-200 bg-gray-50 flex items-center gap-2">
-    <i data-lucide="history" class="w-5 h-5 text-gray-500"></i>
-    <h3 class="text-lg font-semibold text-gray-700">Historial Reciente</h3>
+<div data-datatable data-datatable-id="movements-table" class="bg-white rounded-lg shadow border border-gray-200">
+  <div class="px-4 md:px-6 py-3.5 border-b border-gray-200 bg-gray-50 rounded-t-lg flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2">
+      <i data-lucide="history" class="w-5 h-5 text-gray-500"></i>
+      <h3 class="text-lg font-semibold text-gray-700">Historial Reciente</h3>
+    </div>
+    {% include "partials/table_toolbar.html" %}
   </div>
   <div class="overflow-x-auto">
     <table class="min-w-full divide-y divide-gray-200">
@@ -52,7 +55,7 @@
           <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ movement.warehouse }}</td>
         </tr>
         {% else %}
-        <tr>
+        <tr data-empty-row="true">
           <td colspan="7" class="px-6 py-10 text-center text-gray-500">
             No hay movimientos registrados aún.
           </td>
@@ -61,4 +64,5 @@
       </tbody>
     </table>
   </div>
+  {% include "partials/table_footer.html" %}
 </div>

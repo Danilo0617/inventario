@@ -394,20 +394,25 @@ def logout_submit() -> RedirectResponse:
 
 
 @router.get("/", response_class=HTMLResponse)
-def dashboard_page(
+def home_page(
     request: Request,
     current_user: AppUser = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Vista principal del Dashboard General."""
-    data = get_dashboard_data(db, include_value=(current_user.role == "Admon"))
+    """Vista de bienvenida e inicio accesible para todos los usuarios autenticados."""
+    summary = get_dashboard_data(db, include_value=False)
+    low_stock_count = sum(1 for item in summary.product_stats if item.status == "Bajo")
     return templates.TemplateResponse(
         request=request,
-        name="dashboard.html",
+        name="home.html",
         context={
             "current_user": current_user,
-            "active_page": "dashboard",
-            "dashboard": data,
+            "active_page": "home",
+            "home_stats": {
+                "total_products": summary.total_products,
+                "total_movements": summary.total_ingresos + summary.total_salidas,
+                "low_stock_count": low_stock_count,
+            },
         },
     )
 

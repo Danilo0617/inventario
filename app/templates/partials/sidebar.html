@@ -75,7 +75,7 @@
   <!-- Navigation -->
   {% set must_change = current_user and current_user.must_change_password %}
   {% set nav_items = [
-    {"href": "/", "key": "dashboard", "icon": "layout-dashboard", "label": "Dashboard"},
+    {"href": "/", "key": "home", "icon": "home", "label": "Inicio"},
     {"href": "/catalog", "key": "catalog", "icon": "package", "label": "Catálogo"},
     {"href": "/movements", "key": "movements", "icon": "arrow-left-right", "label": "Movimiento"},
     {"href": "/search", "key": "search", "icon": "search", "label": "Buscar"}
@@ -112,14 +112,12 @@
       {% if is_admin %}
         {% set admin_items = [
           {"href": "/reports", "key": "reports", "icon": "file-text", "label": "Reporte"},
-          {"href": "/admin", "key": "admin", "icon": "users", "label": "Administrador"},
-          {"href": "/docs", "key": "docs", "icon": "book-open", "label": "API Docs", "external": true}
+          {"href": "/admin", "key": "admin", "icon": "users", "label": "Administrador"}
         ] %}
         {% for item in admin_items %}
         {% set is_active = active_page == item.key %}
         <a
           href="{{ item.href }}"
-          {% if item.external %}target="_blank" rel="noopener noreferrer"{% endif %}
           class="flex items-center px-4 py-3 rounded-xl transition-all duration-200 group relative overflow-hidden {{ 'bg-white/15 text-white shadow-lg border border-white/10 backdrop-blur-sm' if is_active else 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent hover:border-white/5' }}"
         >
           {% if is_active %}
