@@ -1,5 +1,6 @@
 {% from "partials/logo.html" import daym_logo %}
 {% set is_admin = current_user and current_user.role == "Admon" %}
+{% set is_manager = current_user and current_user.role in ["Admon", "Encargado"] %}
 
 <!-- Top Navigation Bar -->
 <header class="fixed top-0 inset-x-0 z-30 h-16 bg-[#001f3f] border-b border-white/10 shadow-md text-white px-4 md:px-6 flex items-center justify-between">
@@ -23,8 +24,8 @@
   </div>
 
   {% if current_user %}
-  <div class="flex items-center gap-2">
-    <span class="text-xs text-blue-100 font-medium bg-white/10 border border-white/10 px-3 py-1 rounded-full">
+  <div class="flex items-center gap-2 shrink-0">
+    <span class="text-xs text-blue-100 font-medium bg-white/10 border border-white/10 px-3 py-1 rounded-full max-w-[130px] sm:max-w-none truncate">
       Hola, {{ current_user.name.split(' ')[0] }}
     </span>
     <span class="hidden sm:inline text-[10px] text-blue-200 bg-white/5 border border-white/10 px-2.5 py-1 rounded-full uppercase tracking-wider">
@@ -77,8 +78,15 @@
   {% set nav_items = [
     {"href": "/", "key": "home", "icon": "home", "label": "Inicio"},
     {"href": "/catalog", "key": "catalog", "icon": "package", "label": "Catálogo"},
+    {"href": "/sales", "key": "sales", "icon": "shopping-bag", "label": "Ventas"},
     {"href": "/movements", "key": "movements", "icon": "arrow-left-right", "label": "Movimiento"},
     {"href": "/search", "key": "search", "icon": "search", "label": "Buscar"}
+  ] %}
+  {% set mobile_nav_items = [
+    {"href": "/", "key": "home", "icon": "home", "label": "Inicio"},
+    {"href": "/catalog", "key": "catalog", "icon": "package", "label": "Catálogo"},
+    {"href": "/sales", "key": "sales", "icon": "shopping-bag", "label": "Ventas"},
+    {"href": "/movements", "key": "movements", "icon": "arrow-left-right", "label": "Movimiento"}
   ] %}
 
   <nav class="flex-1 mt-5 px-3 space-y-1 overflow-y-auto">
@@ -109,9 +117,27 @@
       </a>
       {% endfor %}
 
+      {% if is_manager %}
+        {% set manager_items = [
+          {"href": "/reports", "key": "reports", "icon": "file-text", "label": "Reporte"}
+        ] %}
+        {% for item in manager_items %}
+        {% set is_active = active_page == item.key %}
+        <a
+          href="{{ item.href }}"
+          class="flex items-center px-4 py-3 rounded-xl transition-all duration-200 group relative overflow-hidden {{ 'bg-white/15 text-white shadow-lg border border-white/10 backdrop-blur-sm' if is_active else 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent hover:border-white/5' }}"
+        >
+          {% if is_active %}
+          <div class="absolute left-0 top-0 bottom-0 w-1 bg-blue-400 rounded-l-xl"></div>
+          {% endif %}
+          <i data-lucide="{{ item.icon }}" class="w-5 h-5 mr-3 transition-transform duration-200 group-hover:scale-110 {{ 'text-blue-300' if is_active else 'text-gray-400 group-hover:text-white' }}"></i>
+          <span class="font-medium tracking-wide">{{ item.label }}</span>
+        </a>
+        {% endfor %}
+      {% endif %}
+
       {% if is_admin %}
         {% set admin_items = [
-          {"href": "/reports", "key": "reports", "icon": "file-text", "label": "Reporte"},
           {"href": "/admin", "key": "admin", "icon": "users", "label": "Administrador"}
         ] %}
         {% for item in admin_items %}
@@ -144,3 +170,42 @@
     </form>
   </div>
 </aside>
+
+{% if current_user and not must_change %}
+<!-- Bottom Mobile Navigation Bar -->
+<nav
+  id="mobile-bottom-nav"
+  aria-label="Navegación rápida móvil"
+  class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#001f3f]/95 backdrop-blur-md border-t border-white/10 text-white shadow-[0_-4px_16px_rgba(0,0,0,0.2)] safe-bottom"
+>
+  <div class="grid grid-cols-5 h-16">
+    {% for item in mobile_nav_items %}
+    {% set is_active = active_page == item.key %}
+    <a
+      href="{{ item.href }}"
+      class="relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors {{ 'text-blue-300' if is_active else 'text-gray-300 hover:text-white' }}"
+    >
+      {% if is_active %}
+      <span class="absolute top-0 left-3 right-3 h-0.5 bg-blue-400 rounded-b-full"></span>
+      {% endif %}
+      <i data-lucide="{{ item.icon }}" class="w-5 h-5"></i>
+      <span class="truncate max-w-full px-1">{{ item.label }}</span>
+    </a>
+    {% endfor %}
+
+    {% set is_more_active = active_page in ['search', 'reports', 'admin'] %}
+    <button
+      type="button"
+      onclick="toggleSidebar(true)"
+      aria-label="Abrir menú completo"
+      class="relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors {{ 'text-blue-300' if is_more_active else 'text-gray-300 hover:text-white' }}"
+    >
+      {% if is_more_active %}
+      <span class="absolute top-0 left-3 right-3 h-0.5 bg-blue-400 rounded-b-full"></span>
+      {% endif %}
+      <i data-lucide="menu" class="w-5 h-5"></i>
+      <span>{{ 'Más' if is_admin else 'Menú' }}</span>
+    </button>
+  </div>
+</nav>
+{% endif %}

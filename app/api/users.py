@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import require_roles
-from app.models.inventory import AppUser
+from app.models.inventory import Usuario
 from app.schemas.user import (
     AdminResetTokenRequest,
     AdminResetTokenResponse,
@@ -29,7 +29,7 @@ router = APIRouter(prefix="/users", tags=["Usuarios"])
 
 @router.get("", response_model=list[UserOut])
 def get_users(
-    _admin: AppUser = Depends(require_roles("Admon")),
+    _admin: Usuario = Depends(require_roles("Admon")),
     db: Session = Depends(get_db),
 ) -> list[UserOut]:
     """Lista todos los usuarios del sistema (solo Admon)."""
@@ -39,7 +39,7 @@ def get_users(
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def post_user(
     payload: UserCreate,
-    _admin: AppUser = Depends(require_roles("Admon")),
+    _admin: Usuario = Depends(require_roles("Admon")),
     db: Session = Depends(get_db),
 ) -> UserOut:
     """Crea un nuevo usuario (solo Admon)."""
@@ -47,13 +47,15 @@ def post_user(
         return create_user(db, payload)
     except DuplicateEmailError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValidationBusinessError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.put("/{user_id}", response_model=UserOut)
 def put_user(
-    user_id: str,
+    user_id: int,
     payload: UserUpdate,
-    _admin: AppUser = Depends(require_roles("Admon")),
+    _admin: Usuario = Depends(require_roles("Admon")),
     db: Session = Depends(get_db),
 ) -> UserOut:
     """Actualiza un usuario existente (solo Admon)."""
@@ -69,8 +71,8 @@ def put_user(
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_user(
-    user_id: str,
-    admin: AppUser = Depends(require_roles("Admon")),
+    user_id: int,
+    admin: Usuario = Depends(require_roles("Admon")),
     db: Session = Depends(get_db),
 ) -> Response:
     """Elimina un usuario (solo Admon)."""
@@ -86,13 +88,13 @@ def remove_user(
 @router.post("/{user_id}/reset-token", response_model=AdminResetTokenResponse)
 def generate_user_reset_token(
     request: Request,
-    user_id: str,
+    user_id: int,
     payload: AdminResetTokenRequest = Body(default_factory=AdminResetTokenRequest),
-    admin: AppUser = Depends(require_roles("Admon")),
+    admin: Usuario = Depends(require_roles("Admon")),
     db: Session = Depends(get_db),
 ) -> AdminResetTokenResponse:
     """Genera una clave temporal de recuperación para un usuario (solo Admon)."""
-    target_user = db.get(AppUser, user_id)
+    target_user = db.get(Usuario, user_id)
     if target_user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

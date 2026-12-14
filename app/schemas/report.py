@@ -10,17 +10,21 @@ ReportTab = Literal["Ingreso", "Salida", "Diferencia"]
 
 
 class DifferenceItem(BaseModel):
-    """Balance de entradas y salidas por producto y área en m²."""
+    """Balance de entradas, salidas, área (m²), stock actual y valorización por producto."""
 
-    product_id: str
+    product_id: int
     code: str
     product_name: str
+    unit_abbr: str
     qty_in: float
     qty_out: float
     qty_diff: float
-    area_in: float
-    area_out: float
-    area_diff: float
+    area_in: float = 0.0
+    area_out: float = 0.0
+    area_diff: float = 0.0
+    stock_actual: float
+    avg_cost: float
+    stock_value: float
 
 
 class ReportResponse(BaseModel):
@@ -33,15 +37,16 @@ class ReportResponse(BaseModel):
 
 
 class DashboardProductStat(BaseModel):
-    """Resumen por producto mostrado en la tabla del dashboard."""
+    """Resumen por producto."""
 
-    id: str
+    id: int
     code: str
     name: str
-    type: str
+    category: str
+    unit_abbr: str
     quantity: float
-    min_quantity: int
-    max_quantity: int
+    min_quantity: float
+    max_quantity: float | None = None
     status: StockStatus
     total_in: int
     total_out: int
@@ -49,7 +54,7 @@ class DashboardProductStat(BaseModel):
 
 
 class DashboardResponse(BaseModel):
-    """Métricas generales y estado detallado del inventario."""
+    """Métricas generales del inventario."""
 
     total_products: int
     total_value: float | None = None

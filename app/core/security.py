@@ -6,11 +6,13 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.models.inventory import AppUser
+from app.models.inventory import Usuario
+from app.services.supabase_auth_service import get_user_from_access_token
 
 password_hasher = PasswordHash.recommended()
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -49,13 +51,13 @@ def verify_password(plain: str, stored: str) -> tuple[bool, bool]:
     return is_legacy_match, is_legacy_match
 
 
-def create_access_token(user_id: str, email: str, role: str) -> str:
+def create_access_token(user_id: int | str, email: str, role: str) -> str:
     """Genera un JWT firmado con los datos esenciales del usuario."""
     settings = get_settings()
     now = datetime.now(timezone.utc)
     expire = now + timedelta(minutes=settings.access_token_expire_minutes)
     payload: dict[str, Any] = {
-        "sub": user_id,
+        "sub": str(user_id),
         "email": email,
         "role": role,
         "iat": int(now.timestamp()),
@@ -91,23 +93,43 @@ def get_optional_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
-) -> AppUser | None:
-    """Retorna el usuario autenticado si existe un token válido, o None en caso contrario."""
+) -> Usuario | None:
+    """Retorna el usuario autenticado por JWT local o Access Token de Supabase Auth."""
     token = _extract_token(request, credentials)
     if not token:
         return None
     payload = decode_access_token(token)
-    if not payload:
+    if payload:
+        raw_sub = payload.get("sub")
+        if raw_sub:
+            try:
+                user_id = int(raw_sub)
+            except (TypeError, ValueError):
+                user_id = None
+            if user_id is not None:
+                user = db.get(Usuario, user_id)
+                if user is not None and user.activo and not user.bloqueado:
+                    return user
         return None
-    user_id = payload.get("sub")
-    if not user_id:
+
+    settings = get_settings()
+    if not settings.supabase_auth_enabled:
         return None
-    return db.get(AppUser, user_id)
+
+    auth_user = get_user_from_access_token(token)
+    if not auth_user or not auth_user.get("id"):
+        return None
+    user = db.scalar(
+        select(Usuario).where(Usuario.auth_user_id == str(auth_user["id"]))
+    )
+    if user is None or not user.activo or user.bloqueado:
+        return None
+    return user
 
 
 def get_current_user_api_allow_password_change(
-    user: AppUser | None = Depends(get_optional_user),
-) -> AppUser:
+    user: Usuario | None = Depends(get_optional_user),
+) -> Usuario:
     """Dependencia para endpoints API de sesión/cambio de clave (permite must_change_password=True)."""
     if user is None:
         raise HTTPException(
@@ -119,8 +141,8 @@ def get_current_user_api_allow_password_change(
 
 
 def get_current_user_api(
-    user: AppUser = Depends(get_current_user_api_allow_password_change),
-) -> AppUser:
+    user: Usuario = Depends(get_current_user_api_allow_password_change),
+) -> Usuario:
     """Dependencia para endpoints API que exige autenticación y clave definitiva."""
     if user.must_change_password:
         raise HTTPException(
@@ -131,8 +153,8 @@ def get_current_user_api(
 
 
 def get_current_user_web_allow_password_change(
-    user: AppUser | None = Depends(get_optional_user),
-) -> AppUser:
+    user: Usuario | None = Depends(get_optional_user),
+) -> Usuario:
     """Dependencia web que redirige al login si no hay sesión, permitiendo must_change_password."""
     if user is None:
         raise WebAuthRedirect()
@@ -140,18 +162,18 @@ def get_current_user_web_allow_password_change(
 
 
 def get_current_user_web(
-    user: AppUser = Depends(get_current_user_web_allow_password_change),
-) -> AppUser:
+    user: Usuario = Depends(get_current_user_web_allow_password_change),
+) -> Usuario:
     """Dependencia web que exige sesión válida y cambio de contraseña completado."""
     if user.must_change_password:
         raise WebPasswordChangeRequired()
     return user
 
 
-def require_roles(*roles: str) -> Callable[..., AppUser]:
+def require_roles(*roles: str) -> Callable[..., Usuario]:
     """Fábrica de dependencias para exigir que el usuario tenga uno de los roles dados."""
 
-    def _role_checker(current_user: AppUser = Depends(get_current_user_api)) -> AppUser:
+    def _role_checker(current_user: Usuario = Depends(get_current_user_api)) -> Usuario:
         if current_user.role not in roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

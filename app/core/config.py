@@ -32,6 +32,18 @@ class Settings(BaseSettings):
     smtp_from_email: str = ""
     smtp_use_tls: bool = True
     smtp_use_ssl: bool = False
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""
+
+    @property
+    def supabase_auth_enabled(self) -> bool:
+        """Indica si Supabase Auth (auth.users) está configurado con URL y llaves."""
+        return bool(
+            self.supabase_url.strip()
+            and self.supabase_anon_key.strip()
+            and self.supabase_service_role_key.strip()
+        )
 
     @property
     def is_production(self) -> bool:

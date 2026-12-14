@@ -6,12 +6,13 @@ from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.core.database import ensure_schema_columns
-from app.models.inventory import AppUser, PasswordResetToken
+from app.models.inventory import PasswordResetToken
 from app.services.email_service import build_reset_email_html
 from app.services.password_reset_service import (
     create_reset_token_for_user,
     hash_reset_token,
 )
+from app.services.user_service import find_user_by_email_or_username
 
 
 def test_forgot_password_reset_login_and_forced_password_change_api(
@@ -72,9 +73,7 @@ def test_forgot_password_reset_login_and_forced_password_change_api(
 
 
 def test_expired_reset_token_rejected(client: TestClient, db_session: Session) -> None:
-    user = db_session.scalar(
-        select(AppUser).where(AppUser.email == "lector@daymstock.com")
-    )
+    user = find_user_by_email_or_username(db_session, "lector@daymstock.com")
     assert user is not None
 
     raw_token, record = create_reset_token_for_user(db_session, user)
@@ -95,9 +94,7 @@ def test_admin_can_generate_reset_token_for_user_api(
     employee_headers: dict[str, str],
     db_session: Session,
 ) -> None:
-    target = db_session.scalar(
-        select(AppUser).where(AppUser.email == "lector@daymstock.com")
-    )
+    target = find_user_by_email_or_username(db_session, "lector@daymstock.com")
     assert target is not None
 
     # Empleado no puede generar claves temporales
@@ -203,9 +200,7 @@ def test_web_admin_reset_token_modal_and_send_email(
         data={"email": "admin@daymstock.com", "password": "123456"},
         follow_redirects=False,
     )
-    target = db_session.scalar(
-        select(AppUser).where(AppUser.email == "empleado@daymstock.com")
-    )
+    target = find_user_by_email_or_username(db_session, "empleado@daymstock.com")
     assert target is not None
 
     modal_resp = client.post(f"/admin/users/{target.id}/reset-token")
@@ -270,21 +265,49 @@ def test_ensure_schema_columns_upgrades_legacy_sqlite(tmp_path: Path) -> None:
         conn.execute(
             text(
                 """
-                CREATE TABLE app_users (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    email TEXT NOT NULL UNIQUE,
-                    password TEXT NOT NULL,
-                    role TEXT NOT NULL,
-                    created_at DATETIME
+                CREATE TABLE usuarios (
+                    id INTEGER PRIMARY KEY,
+                    persona_id INTEGER NOT NULL,
+                    rol_id INTEGER NOT NULL,
+                    username TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    bloqueado BOOLEAN NOT NULL DEFAULT 0,
+                    activo BOOLEAN NOT NULL DEFAULT 1
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE productos (
+                    id INTEGER PRIMARY KEY,
+                    sku TEXT NOT NULL UNIQUE,
+                    nombre TEXT NOT NULL
+                )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE kardex (
+                    id INTEGER PRIMARY KEY,
+                    producto_id INTEGER NOT NULL,
+                    cantidad NUMERIC NOT NULL
                 )
                 """
             )
         )
 
     ensure_schema_columns(engine)
-    cols = {c["name"] for c in inspect(engine).get_columns("app_users")}
-    assert "must_change_password" in cols
+    cols_u = {c["name"] for c in inspect(engine).get_columns("usuarios")}
+    cols_p = {c["name"] for c in inspect(engine).get_columns("productos")}
+    cols_k = {c["name"] for c in inspect(engine).get_columns("kardex")}
+    assert "must_change_password" in cols_u
+    assert "auth_user_id" in cols_u
+    assert {"alto", "ancho", "area"}.issubset(cols_p)
+    assert {"alto", "ancho", "area"}.issubset(cols_k)
     engine.dispose()
 
 

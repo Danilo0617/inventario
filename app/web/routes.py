@@ -1,4 +1,5 @@
 import html
+import json
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -6,7 +7,6 @@ from typing import Any
 from fastapi import APIRouter, Depends, Form, Query, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -17,24 +17,34 @@ from app.core.security import (
     get_current_user_web_allow_password_change,
     get_optional_user,
 )
-from app.models.inventory import AppUser, Movement
+from app.models.inventory import Kardex, Usuario
 from app.schemas.movement import MovementCreate, MovementUpdate
 from app.schemas.product import ProductCreate, ProductUpdate
 from app.schemas.report import ReportTab
+from app.schemas.sale import (
+    CustomerCreate,
+    InvoiceCreate,
+    SaleCreate,
+    SaleItemCreate,
+)
 from app.schemas.user import UserCreate, UserUpdate
 from app.services.email_service import send_reset_token_email
 from app.services.inventory_service import (
     EntityNotFoundError,
     ProductHasMovementsError,
     ValidationBusinessError,
+    _to_movement_out,
     create_movement,
     create_product,
     delete_movement,
     delete_product,
     get_dashboard_data,
     get_difference_report,
+    list_almacenes,
+    list_categorias,
     list_movements,
     list_products,
+    list_unidades_medida,
     update_movement,
     update_product,
 )
@@ -45,11 +55,24 @@ from app.services.password_reset_service import (
     create_reset_token_for_user,
     verify_active_token_for_user,
 )
+from app.services.sales_service import (
+    SaleConflictError,
+    cancel_sale,
+    create_customer,
+    create_sale,
+    emit_invoice_for_sale,
+    get_invoice,
+    get_sale,
+    list_customers,
+    list_sales,
+    mark_invoice_paid,
+)
 from app.services.user_service import (
     DuplicateEmailError,
     authenticate_user,
     create_user,
     delete_user,
+    find_user_by_email_or_username,
     list_users,
     update_user,
 )
@@ -62,6 +85,10 @@ templates.env.globals["format_currency"] = format_currency
 templates.env.globals["format_datetime"] = format_datetime
 
 router = APIRouter(include_in_schema=False)
+
+MANAGER_ROLES = ("Admon", "Encargado")
+OPERATOR_ROLES = ("Admon", "Encargado", "Empleado")
+VALID_ROLES = ("Admon", "Encargado", "Empleado", "Lector")
 
 
 def _parse_float(raw: str | None) -> float | None:
@@ -85,7 +112,7 @@ def _parse_date(raw: str | None) -> date | None:
     return date.fromisoformat(raw.strip())
 
 
-def _render_forbidden(request: Request, user: AppUser) -> HTMLResponse:
+def _render_forbidden(request: Request, user: Usuario) -> HTMLResponse:
     """Renderiza página 403 cuando un usuario sin permisos accede a una vista restringida."""
     return templates.TemplateResponse(
         request=request,
@@ -97,11 +124,12 @@ def _render_forbidden(request: Request, user: AppUser) -> HTMLResponse:
 
 def _build_report_context(
     db: Session,
-    user: AppUser,
+    user: Usuario,
     tab: ReportTab,
     start_date_str: str | None,
     end_date_str: str | None,
     show_all: bool,
+    error_message: str | None = None,
 ) -> dict[str, Any]:
     """Prepara el contexto compartido para la vista de reportes y sus parciales HTMX."""
     parsed_start = _parse_date(start_date_str)
@@ -140,6 +168,7 @@ def _build_report_context(
         "salida_count": len(salidas),
         "movements": active_movements,
         "differences": differences,
+        "error_message": error_message,
     }
 
 
@@ -147,9 +176,9 @@ def _build_report_context(
 def login_page(
     request: Request,
     msg: str | None = Query(default=None),
-    current_user: AppUser | None = Depends(get_optional_user),
+    current_user: Usuario | None = Depends(get_optional_user),
 ) -> Any:
-    """Muestra la pantalla de inicio de sesión o redirige al dashboard si ya hay sesión."""
+    """Muestra la pantalla de inicio de sesión o redirige al inicio si ya hay sesión."""
     if current_user is not None:
         target = "/change-password" if current_user.must_change_password else "/"
         return RedirectResponse(url=target, status_code=status.HTTP_302_FOUND)
@@ -160,7 +189,7 @@ def login_page(
     )
 
 
-def _issue_session_redirect(user: AppUser, target_url: str) -> RedirectResponse:
+def _issue_session_redirect(user: Usuario, target_url: str) -> RedirectResponse:
     """Emite cookie HttpOnly con JWT y redirige a la ruta indicada."""
     settings = get_settings()
     token = create_access_token(user_id=user.id, email=user.email, role=user.role)
@@ -230,10 +259,7 @@ def forgot_password_submit(
 ) -> HTMLResponse:
     """Genera un token temporal y lo envía por correo si la cuenta existe."""
     settings = get_settings()
-    normalized_email = email.strip().lower()
-    user = db.scalar(
-        select(AppUser).where(func.lower(AppUser.email) == normalized_email)
-    )
+    user = find_user_by_email_or_username(db, email)
 
     email_sent = False
     email_status: str | None = None
@@ -323,7 +349,7 @@ def reset_password_submit(
 @router.get("/change-password", response_class=HTMLResponse)
 def change_password_page(
     request: Request,
-    current_user: AppUser = Depends(get_current_user_web_allow_password_change),
+    current_user: Usuario = Depends(get_current_user_web_allow_password_change),
 ) -> Any:
     """Vista dentro de la plataforma exclusiva para definir clave tras recuperación."""
     if not current_user.must_change_password:
@@ -345,7 +371,7 @@ def change_password_submit(
     request: Request,
     new_password: str = Form(...),
     confirm_password: str = Form(...),
-    current_user: AppUser = Depends(get_current_user_web_allow_password_change),
+    current_user: Usuario = Depends(get_current_user_web_allow_password_change),
     db: Session = Depends(get_db),
 ) -> Any:
     """Actualiza la contraseña únicamente cuando proviene de recuperación y desbloquea la app."""
@@ -397,7 +423,7 @@ def logout_submit() -> RedirectResponse:
 @router.get("/", response_class=HTMLResponse)
 def home_page(
     request: Request,
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Vista de bienvenida e inicio accesible para todos los usuarios autenticados."""
@@ -421,18 +447,19 @@ def home_page(
 @router.get("/catalog", response_class=HTMLResponse)
 def catalog_page(
     request: Request,
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Vista del Catálogo y Reglas de Stock."""
-    products = list_products(db)
     return templates.TemplateResponse(
         request=request,
         name="catalog.html",
         context={
             "current_user": current_user,
             "active_page": "catalog",
-            "products": products,
+            "products": list_products(db),
+            "categorias": list_categorias(db),
+            "unidades_medida": list_unidades_medida(db),
             "error_message": None,
         },
     )
@@ -441,37 +468,50 @@ def catalog_page(
 @router.post("/catalog/products", response_class=HTMLResponse)
 def catalog_create_product(
     request: Request,
-    code: str = Form(...),
-    name: str = Form(...),
-    type: str = Form(...),
-    min_quantity: str | None = Form(default="5"),
-    max_quantity: str | None = Form(default="100"),
-    height: str | None = Form(default=None),
-    width: str | None = Form(default=None),
-    current_user: AppUser = Depends(get_current_user_web),
+    sku: str = Form(...),
+    nombre: str = Form(...),
+    categoria_id: str | None = Form(default=None),
+    unidad_medida_id: str | None = Form(default=None),
+    alto: str | None = Form(default=None),
+    ancho: str | None = Form(default=None),
+    costo_unitario: str | None = Form(default="0"),
+    precio_venta: str | None = Form(default="0"),
+    stock_minimo: str | None = Form(default="5"),
+    stock_maximo: str | None = Form(default="100"),
+    descripcion: str | None = Form(default=None),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Crea un producto vía HTMX (solo Admon) y retorna la tabla actualizada."""
-    if current_user.role != "Admon":
+    """Crea un producto vía HTMX (Admon o Encargado) y retorna la tabla actualizada."""
+    if current_user.role not in MANAGER_ROLES:
         return _render_forbidden(request, current_user)
 
-    payload = ProductCreate(
-        code=code,
-        name=name,
-        type="Plancha" if type == "Plancha" else "Unidad",
-        min_quantity=_parse_int(min_quantity, 5),
-        max_quantity=_parse_int(max_quantity, 100),
-        height=_parse_float(height),
-        width=_parse_float(width),
-    )
-    create_product(db, payload)
+    error_msg: str | None = None
+    try:
+        payload = ProductCreate(
+            sku=sku,
+            nombre=nombre,
+            categoria_id=_parse_int(categoria_id, 0) or None,
+            unidad_medida_id=_parse_int(unidad_medida_id, 0) or None,
+            alto=_parse_float(alto),
+            ancho=_parse_float(ancho),
+            costo_unitario=_parse_float(costo_unitario) or 0.0,
+            precio_venta=_parse_float(precio_venta) or 0.0,
+            stock_minimo=_parse_float(stock_minimo) if stock_minimo and stock_minimo.strip() else 5.0,
+            stock_maximo=_parse_float(stock_maximo),
+            descripcion=descripcion,
+        )
+        create_product(db, payload)
+    except (ValidationBusinessError, ValueError) as exc:
+        error_msg = str(exc)
+
     return templates.TemplateResponse(
         request=request,
         name="partials/catalog_table.html",
         context={
             "current_user": current_user,
             "products": list_products(db),
-            "error_message": None,
+            "error_message": error_msg,
         },
     )
 
@@ -479,34 +519,42 @@ def catalog_create_product(
 @router.post("/catalog/products/{product_id}/edit", response_class=HTMLResponse)
 def catalog_edit_product(
     request: Request,
-    product_id: str,
-    code: str = Form(...),
-    name: str = Form(...),
-    type: str = Form(...),
-    min_quantity: str | None = Form(default="5"),
-    max_quantity: str | None = Form(default="100"),
-    height: str | None = Form(default=None),
-    width: str | None = Form(default=None),
-    current_user: AppUser = Depends(get_current_user_web),
+    product_id: int,
+    sku: str = Form(...),
+    nombre: str = Form(...),
+    categoria_id: str | None = Form(default=None),
+    unidad_medida_id: str | None = Form(default=None),
+    alto: str | None = Form(default=None),
+    ancho: str | None = Form(default=None),
+    costo_unitario: str | None = Form(default="0"),
+    precio_venta: str | None = Form(default="0"),
+    stock_minimo: str | None = Form(default="5"),
+    stock_maximo: str | None = Form(default="100"),
+    descripcion: str | None = Form(default=None),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Actualiza un producto vía HTMX (solo Admon) y retorna la tabla actualizada."""
-    if current_user.role != "Admon":
+    """Actualiza un producto vía HTMX (Admon o Encargado) y retorna la tabla actualizada."""
+    if current_user.role not in MANAGER_ROLES:
         return _render_forbidden(request, current_user)
 
     error_msg: str | None = None
     try:
         payload = ProductUpdate(
-            code=code,
-            name=name,
-            type="Plancha" if type == "Plancha" else "Unidad",
-            min_quantity=_parse_int(min_quantity, 5),
-            max_quantity=_parse_int(max_quantity, 100),
-            height=_parse_float(height),
-            width=_parse_float(width),
+            sku=sku,
+            nombre=nombre,
+            categoria_id=_parse_int(categoria_id, 0) or None,
+            unidad_medida_id=_parse_int(unidad_medida_id, 0) or None,
+            alto=_parse_float(alto),
+            ancho=_parse_float(ancho),
+            costo_unitario=_parse_float(costo_unitario) or 0.0,
+            precio_venta=_parse_float(precio_venta) or 0.0,
+            stock_minimo=_parse_float(stock_minimo) if stock_minimo and stock_minimo.strip() else 5.0,
+            stock_maximo=_parse_float(stock_maximo),
+            descripcion=descripcion,
         )
         update_product(db, product_id, payload)
-    except EntityNotFoundError as exc:
+    except (EntityNotFoundError, ValidationBusinessError, ValueError) as exc:
         error_msg = str(exc)
 
     return templates.TemplateResponse(
@@ -523,19 +571,19 @@ def catalog_edit_product(
 @router.delete("/catalog/products/{product_id}", response_class=HTMLResponse)
 def catalog_delete_product(
     request: Request,
-    product_id: str,
+    product_id: int,
     force: bool = Query(default=True),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Elimina un producto vía HTMX (solo Admon) y retorna la tabla actualizada."""
-    if current_user.role != "Admon":
+    """Elimina un producto vía HTMX (Admon o Encargado) y retorna la tabla actualizada."""
+    if current_user.role not in MANAGER_ROLES:
         return _render_forbidden(request, current_user)
 
     error_msg: str | None = None
     try:
         delete_product(db, product_id, force=force)
-    except (EntityNotFoundError, ProductHasMovementsError) as exc:
+    except (EntityNotFoundError, ProductHasMovementsError, ValidationBusinessError) as exc:
         error_msg = str(exc)
 
     return templates.TemplateResponse(
@@ -552,10 +600,10 @@ def catalog_delete_product(
 @router.get("/movements", response_class=HTMLResponse)
 def movements_page(
     request: Request,
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Vista de Gestión de Movimientos (Ingresos y Salidas)."""
+    """Vista de Gestión de Movimientos (Ingresos y Salidas en Kardex)."""
     return templates.TemplateResponse(
         request=request,
         name="movements.html",
@@ -563,6 +611,7 @@ def movements_page(
             "current_user": current_user,
             "active_page": "movements",
             "products": list_products(db),
+            "almacenes": list_almacenes(db),
             "movements": list_movements(db, limit=10),
             "error_message": None,
         },
@@ -573,35 +622,38 @@ def movements_page(
 def movements_create(
     request: Request,
     type: str = Form(...),
-    product_id: str = Form(...),
-    input_mode: str = Form(default="quantity"),
-    quantity: str | None = Form(default="0"),
-    height: str | None = Form(default=None),
-    width: str | None = Form(default=None),
-    warehouse: str = Form(default="Principal"),
+    product_id: int = Form(...),
+    quantity: str | None = Form(default=None),
+    alto: str | None = Form(default=None),
+    ancho: str | None = Form(default=None),
+    piezas: str | None = Form(default="1"),
+    almacen_id: str | None = Form(default=None),
+    warehouse: str | None = Form(default=None),
     notes: str | None = Form(default=None),
     cost: str | None = Form(default=None),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Registra un movimiento vía HTMX (Admon o Empleado) y actualiza la tabla reciente."""
-    if current_user.role not in ("Admon", "Empleado"):
+    """Registra un movimiento en Kardex vía HTMX (Admon, Encargado o Empleado)."""
+    if current_user.role not in OPERATOR_ROLES:
         return _render_forbidden(request, current_user)
 
     error_msg: str | None = None
     try:
-        is_measure = input_mode == "measure"
+        parsed_qty = _parse_float(quantity)
         payload = MovementCreate(
             type="Ingreso" if type == "Ingreso" else "Salida",
             product_id=product_id,
-            quantity=_parse_float(quantity) or 0.0,
-            height=_parse_float(height) if is_measure else None,
-            width=_parse_float(width) if is_measure else None,
+            quantity=parsed_qty if (parsed_qty is not None and parsed_qty > 0) else None,
+            alto=_parse_float(alto),
+            ancho=_parse_float(ancho),
+            piezas=_parse_float(piezas) or 1.0,
+            almacen_id=_parse_int(almacen_id, 0) or None,
             warehouse=warehouse,
             notes=notes,
             cost=_parse_float(cost) if type == "Ingreso" else None,
         )
-        create_movement(db, payload)
+        create_movement(db, payload, user_id=current_user.id)
     except (EntityNotFoundError, ValidationBusinessError, ValueError) as exc:
         error_msg = str(exc)
 
@@ -616,6 +668,326 @@ def movements_create(
     )
 
 
+@router.get("/sales", response_class=HTMLResponse)
+def sales_page(
+    request: Request,
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Vista del módulo de Ventas y Facturación."""
+    return templates.TemplateResponse(
+        request=request,
+        name="sales.html",
+        context={
+            "current_user": current_user,
+            "active_page": "sales",
+            "sales": list_sales(db),
+            "customers": list_customers(db),
+            "products": list_products(db),
+            "almacenes": list_almacenes(db),
+            "selected_customer_id": None,
+            "error_message": None,
+            "success_message": None,
+        },
+    )
+
+
+@router.get("/sales/table", response_class=HTMLResponse)
+def sales_table_partial(
+    request: Request,
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Parcial HTMX con la tabla actualizada de ventas y facturas."""
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/sales_table.html",
+        context={
+            "current_user": current_user,
+            "sales": list_sales(db),
+            "error_message": None,
+            "success_message": None,
+        },
+    )
+
+
+@router.post("/sales/customers", response_class=HTMLResponse)
+def sales_create_customer(
+    request: Request,
+    tipo_persona: str = Form(default="NATURAL"),
+    tipo_documento: str = Form(default="NIT"),
+    numero_documento: str = Form(...),
+    nombres: str | None = Form(default=None),
+    apellidos: str | None = Form(default=None),
+    razon_social: str | None = Form(default=None),
+    telefono: str | None = Form(default=None),
+    email: str | None = Form(default=None),
+    direccion: str | None = Form(default=None),
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Crea un cliente vía HTMX y retorna el selector actualizado."""
+    if current_user.role not in OPERATOR_ROLES:
+        return _render_forbidden(request, current_user)
+
+    selected_id: int | None = None
+    customer_error: str | None = None
+    customer_success: str | None = None
+    try:
+        created = create_customer(
+            db,
+            CustomerCreate(
+                tipo_persona="JURIDICA" if tipo_persona == "JURIDICA" else "NATURAL",
+                tipo_documento=tipo_documento,
+                numero_documento=numero_documento,
+                nombres=nombres,
+                apellidos=apellidos,
+                razon_social=razon_social,
+                telefono=telefono,
+                email=email,
+                direccion=direccion,
+            ),
+        )
+        selected_id = created.id
+        customer_success = f"Cliente '{created.nombre_completo}' agregado."
+    except (ValidationBusinessError, ValueError) as exc:
+        customer_error = str(exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/sales_customer_options.html",
+        context={
+            "customers": list_customers(db),
+            "selected_customer_id": selected_id,
+            "customer_error": customer_error,
+            "customer_success": customer_success,
+        },
+    )
+
+
+@router.post("/sales", response_class=HTMLResponse)
+def sales_create_order(
+    request: Request,
+    cliente_id: str | None = Form(default=None),
+    almacen_id: str | None = Form(default=None),
+    observaciones: str | None = Form(default=None),
+    emitir_factura: str | None = Form(default=None),
+    serie: str = Form(default="A"),
+    metodo_pago: str = Form(default="EFECTIVO"),
+    fecha_vencimiento: str | None = Form(default=None),
+    marcar_pagada: str | None = Form(default=None),
+    items_json: str = Form(default="[]"),
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Registra una orden de venta vía HTMX con emisión opcional de factura."""
+    if current_user.role not in OPERATOR_ROLES:
+        return _render_forbidden(request, current_user)
+
+    error_msg: str | None = None
+    success_msg: str | None = None
+    try:
+        raw_items = json.loads(items_json)
+        if not isinstance(raw_items, list) or not raw_items:
+            raise ValueError("Debes incluir al menos un producto en la venta.")
+
+        items = [SaleItemCreate(**entry) for entry in raw_items]
+        emit_flag = str(emitir_factura or "").lower() in {"true", "1", "on", "si", "sí"}
+        paid_flag = str(marcar_pagada or "").lower() in {"true", "1", "on", "si", "sí"}
+        sale = create_sale(
+            db,
+            SaleCreate(
+                cliente_id=_parse_int(cliente_id, 0) or None,
+                almacen_id=_parse_int(almacen_id, 0) or None,
+                items=items,
+                observaciones=observaciones,
+                emitir_factura=emit_flag,
+                serie=serie,
+                metodo_pago=metodo_pago,  # type: ignore[arg-type]
+                fecha_vencimiento=_parse_date(fecha_vencimiento),
+                marcar_pagada=paid_flag,
+            ),
+            user_id=current_user.id,
+        )
+        if sale.factura:
+            success_msg = (
+                f"Venta {sale.numero_orden} registrada y facturada "
+                f"({sale.factura.serie}-{sale.factura.numero_factura})."
+            )
+        else:
+            success_msg = f"Venta {sale.numero_orden} registrada correctamente (pendiente de facturar)."
+    except (
+        EntityNotFoundError,
+        ValidationBusinessError,
+        SaleConflictError,
+        ValueError,
+        json.JSONDecodeError,
+    ) as exc:
+        error_msg = str(exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/sales_table.html",
+        context={
+            "current_user": current_user,
+            "sales": list_sales(db),
+            "error_message": error_msg,
+            "success_message": success_msg,
+        },
+    )
+
+
+@router.get("/sales/invoices/{invoice_id}", response_class=HTMLResponse)
+def sales_invoice_detail_modal(
+    request: Request,
+    invoice_id: int,
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Abre el modal de detalle de factura emitida."""
+    try:
+        invoice = get_invoice(db, invoice_id)
+    except EntityNotFoundError as exc:
+        return HTMLResponse(
+            f'<div class="p-4 text-sm text-red-600">{html.escape(str(exc))}</div>',
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/invoice_detail_modal.html",
+        context={"current_user": current_user, "invoice": invoice},
+    )
+
+
+@router.post("/sales/invoices/{invoice_id}/pay", response_class=HTMLResponse)
+def sales_invoice_mark_paid_web(
+    request: Request,
+    invoice_id: int,
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Marca una factura como pagada desde el modal."""
+    if current_user.role not in OPERATOR_ROLES:
+        return _render_forbidden(request, current_user)
+
+    try:
+        invoice = mark_invoice_paid(db, invoice_id)
+    except (EntityNotFoundError, SaleConflictError) as exc:
+        return HTMLResponse(
+            f'<div class="p-4 text-sm text-red-600">{html.escape(str(exc))}</div>',
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/invoice_detail_modal.html",
+        context={"current_user": current_user, "invoice": invoice},
+    )
+
+
+@router.get("/sales/{sale_id}/invoice-modal", response_class=HTMLResponse)
+def sales_emit_invoice_modal(
+    request: Request,
+    sale_id: int,
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Abre el modal para facturar una orden de venta existente."""
+    if current_user.role not in OPERATOR_ROLES:
+        return _render_forbidden(request, current_user)
+
+    try:
+        sale = get_sale(db, sale_id)
+    except EntityNotFoundError as exc:
+        return HTMLResponse(
+            f'<div class="p-4 text-sm text-red-600">{html.escape(str(exc))}</div>',
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/sale_invoice_modal.html",
+        context={"current_user": current_user, "sale": sale},
+    )
+
+
+@router.post("/sales/{sale_id}/invoice", response_class=HTMLResponse)
+def sales_emit_invoice_submit(
+    request: Request,
+    sale_id: int,
+    serie: str = Form(default="A"),
+    metodo_pago: str = Form(default="EFECTIVO"),
+    fecha_vencimiento: str | None = Form(default=None),
+    observaciones: str | None = Form(default=None),
+    marcar_pagada: str | None = Form(default=None),
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Emite factura para una venta existente vía HTMX y refresca la tabla."""
+    if current_user.role not in OPERATOR_ROLES:
+        return _render_forbidden(request, current_user)
+
+    error_msg: str | None = None
+    success_msg: str | None = None
+    try:
+        paid_flag = str(marcar_pagada or "").lower() in {"true", "1", "on", "si", "sí"}
+        invoice = emit_invoice_for_sale(
+            db,
+            sale_id,
+            InvoiceCreate(
+                serie=serie,
+                metodo_pago=metodo_pago,  # type: ignore[arg-type]
+                fecha_vencimiento=_parse_date(fecha_vencimiento),
+                observaciones=observaciones,
+                marcar_pagada=paid_flag,
+            ),
+            user_id=current_user.id,
+        )
+        success_msg = f"Factura {invoice.serie}-{invoice.numero_factura} emitida correctamente."
+    except (EntityNotFoundError, SaleConflictError, ValidationBusinessError, ValueError) as exc:
+        error_msg = str(exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/sales_table.html",
+        context={
+            "current_user": current_user,
+            "sales": list_sales(db),
+            "error_message": error_msg,
+            "success_message": success_msg,
+        },
+    )
+
+
+@router.post("/sales/{sale_id}/cancel", response_class=HTMLResponse)
+def sales_cancel_order_web(
+    request: Request,
+    sale_id: int,
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Anula una orden de venta y devuelve el stock al almacén (Admon o Encargado)."""
+    if current_user.role not in MANAGER_ROLES:
+        return _render_forbidden(request, current_user)
+
+    error_msg: str | None = None
+    success_msg: str | None = None
+    try:
+        sale = cancel_sale(db, sale_id, user_id=current_user.id)
+        success_msg = f"Venta {sale.numero_orden} anulada y stock restaurado."
+    except (EntityNotFoundError, SaleConflictError, ValidationBusinessError) as exc:
+        error_msg = str(exc)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/sales_table.html",
+        context={
+            "current_user": current_user,
+            "sales": list_sales(db),
+            "error_message": error_msg,
+            "success_message": success_msg,
+        },
+    )
+
+
 @router.get("/search", response_class=HTMLResponse)
 def search_page(
     request: Request,
@@ -623,7 +995,7 @@ def search_page(
     movement_type: str = Query(default="Todos"),
     start_date: str | None = Query(default=None),
     end_date: str | None = Query(default=None),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Vista de Búsqueda e Historial Unificado de Movimientos."""
@@ -656,7 +1028,7 @@ def search_table_partial(
     movement_type: str = Query(default="Todos"),
     start_date: str | None = Query(default=None),
     end_date: str | None = Query(default=None),
-    _current_user: AppUser = Depends(get_current_user_web),
+    _current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Parcial HTMX con la tabla filtrada de historial."""
@@ -681,11 +1053,11 @@ def reports_page(
     start_date: str | None = Query(default=None),
     end_date: str | None = Query(default=None),
     show_all: bool = Query(default=False),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Vista del Generador de Reportes (solo Admon)."""
-    if current_user.role != "Admon":
+    """Vista del Generador de Reportes (Admon o Encargado)."""
+    if current_user.role not in MANAGER_ROLES:
         return _render_forbidden(request, current_user)
 
     ctx = _build_report_context(db, current_user, tab, start_date, end_date, show_all)
@@ -699,11 +1071,11 @@ def reports_results_partial(
     start_date: str | None = Query(default=None),
     end_date: str | None = Query(default=None),
     show_all: bool = Query(default=False),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Parcial HTMX con resultados de reportes por pestaña."""
-    if current_user.role != "Admon":
+    if current_user.role not in MANAGER_ROLES:
         return _render_forbidden(request, current_user)
 
     ctx = _build_report_context(db, current_user, tab, start_date, end_date, show_all)
@@ -717,27 +1089,28 @@ def reports_results_partial(
 @router.get("/reports/movements/{movement_id}/edit", response_class=HTMLResponse)
 def reports_edit_movement_modal(
     request: Request,
-    movement_id: str,
+    movement_id: int,
     tab: ReportTab = Query(default="Ingreso"),
     start_date: str | None = Query(default=None),
     end_date: str | None = Query(default=None),
     show_all: bool = Query(default=False),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Retorna el modal HTMX para editar un movimiento desde Reportes (solo Admon)."""
-    if current_user.role != "Admon":
+    """Retorna el modal HTMX para editar un movimiento desde Reportes (Admon o Encargado)."""
+    if current_user.role not in MANAGER_ROLES:
         return _render_forbidden(request, current_user)
 
-    movement = db.get(Movement, movement_id)
-    if movement is None:
+    kardex = db.get(Kardex, movement_id)
+    if kardex is None:
         return HTMLResponse("", status_code=status.HTTP_404_NOT_FOUND)
 
     return templates.TemplateResponse(
         request=request,
         name="partials/movement_edit_modal.html",
         context={
-            "movement": movement,
+            "movement": _to_movement_out(kardex),
+            "almacenes": list_almacenes(db),
             "active_tab": tab,
             "start_date": start_date or "",
             "end_date": end_date or "",
@@ -749,31 +1122,44 @@ def reports_edit_movement_modal(
 @router.post("/reports/movements/{movement_id}", response_class=HTMLResponse)
 def reports_update_movement(
     request: Request,
-    movement_id: str,
+    movement_id: int,
     quantity: str = Form(...),
-    warehouse: str = Form(...),
+    alto: str | None = Form(default=None),
+    ancho: str | None = Form(default=None),
+    almacen_id: str | None = Form(default=None),
+    warehouse: str | None = Form(default=None),
     notes: str | None = Form(default=None),
     tab: ReportTab = Form(default="Ingreso"),
     start_date: str | None = Form(default=None),
     end_date: str | None = Form(default=None),
     show_all: bool = Form(default=False),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Actualiza un movimiento desde Reportes y refresca la tabla."""
-    if current_user.role != "Admon":
+    if current_user.role not in MANAGER_ROLES:
         return _render_forbidden(request, current_user)
 
-    update_movement(
-        db,
-        movement_id,
-        MovementUpdate(
-            quantity=_parse_float(quantity) or 0.0,
-            warehouse=warehouse,
-            notes=notes,
-        ),
+    error_msg: str | None = None
+    try:
+        update_movement(
+            db,
+            movement_id,
+            MovementUpdate(
+                quantity=_parse_float(quantity) or 0.0,
+                alto=_parse_float(alto),
+                ancho=_parse_float(ancho),
+                almacen_id=_parse_int(almacen_id, 0) or None,
+                warehouse=warehouse,
+                notes=notes,
+            ),
+        )
+    except (EntityNotFoundError, ValidationBusinessError, ValueError) as exc:
+        error_msg = str(exc)
+
+    ctx = _build_report_context(
+        db, current_user, tab, start_date, end_date, show_all, error_message=error_msg
     )
-    ctx = _build_report_context(db, current_user, tab, start_date, end_date, show_all)
     return templates.TemplateResponse(
         request=request,
         name="partials/reports_results.html",
@@ -784,20 +1170,27 @@ def reports_update_movement(
 @router.delete("/reports/movements/{movement_id}", response_class=HTMLResponse)
 def reports_delete_movement(
     request: Request,
-    movement_id: str,
+    movement_id: int,
     tab: ReportTab = Query(default="Ingreso"),
     start_date: str | None = Query(default=None),
     end_date: str | None = Query(default=None),
     show_all: bool = Query(default=False),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Elimina un movimiento desde Reportes y refresca la tabla."""
-    if current_user.role != "Admon":
+    if current_user.role not in MANAGER_ROLES:
         return _render_forbidden(request, current_user)
 
-    delete_movement(db, movement_id)
-    ctx = _build_report_context(db, current_user, tab, start_date, end_date, show_all)
+    error_msg: str | None = None
+    try:
+        delete_movement(db, movement_id)
+    except (EntityNotFoundError, ValidationBusinessError) as exc:
+        error_msg = str(exc)
+
+    ctx = _build_report_context(
+        db, current_user, tab, start_date, end_date, show_all, error_message=error_msg
+    )
     return templates.TemplateResponse(
         request=request,
         name="partials/reports_results.html",
@@ -808,7 +1201,7 @@ def reports_delete_movement(
 @router.get("/admin", response_class=HTMLResponse)
 def admin_page(
     request: Request,
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Vista de Administración de Usuarios (solo Admon)."""
@@ -833,7 +1226,7 @@ def admin_create_user(
     name: str = Form(...),
     email: str = Form(...),
     role: str = Form(default="Empleado"),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Crea un usuario vía HTMX (solo Admon) sin asignar contraseña directa."""
@@ -842,7 +1235,7 @@ def admin_create_user(
 
     error_msg: str | None = None
     try:
-        valid_role = role if role in ("Admon", "Empleado", "Lector") else "Empleado"
+        valid_role = role if role in VALID_ROLES else "Empleado"
         create_user(
             db,
             UserCreate(
@@ -851,7 +1244,7 @@ def admin_create_user(
                 role=valid_role,  # type: ignore[arg-type]
             ),
         )
-    except (DuplicateEmailError, ValueError) as exc:
+    except (DuplicateEmailError, ValidationBusinessError, ValueError) as exc:
         error_msg = str(exc)
 
     return templates.TemplateResponse(
@@ -868,11 +1261,11 @@ def admin_create_user(
 @router.post("/admin/users/{user_id}/edit", response_class=HTMLResponse)
 def admin_update_user(
     request: Request,
-    user_id: str,
+    user_id: int,
     name: str = Form(...),
     email: str = Form(...),
     role: str = Form(default="Empleado"),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Actualiza datos y rol de un usuario vía HTMX (solo Admon)."""
@@ -881,7 +1274,7 @@ def admin_update_user(
 
     error_msg: str | None = None
     try:
-        valid_role = role if role in ("Admon", "Empleado", "Lector") else "Empleado"
+        valid_role = role if role in VALID_ROLES else "Empleado"
         update_user(
             db,
             user_id,
@@ -908,8 +1301,8 @@ def admin_update_user(
 @router.delete("/admin/users/{user_id}", response_class=HTMLResponse)
 def admin_delete_user(
     request: Request,
-    user_id: str,
-    current_user: AppUser = Depends(get_current_user_web),
+    user_id: int,
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Elimina un usuario vía HTMX (solo Admon) y actualiza la tabla."""
@@ -936,15 +1329,15 @@ def admin_delete_user(
 @router.post("/admin/users/{user_id}/reset-token", response_class=HTMLResponse)
 def admin_generate_user_reset_token(
     request: Request,
-    user_id: str,
-    current_user: AppUser = Depends(get_current_user_web),
+    user_id: int,
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Genera una clave temporal para un usuario y abre el modal de gestión (solo Admon)."""
     if current_user.role != "Admon":
         return _render_forbidden(request, current_user)
 
-    target_user = db.get(AppUser, user_id)
+    target_user = db.get(Usuario, user_id)
     if target_user is None:
         return HTMLResponse(
             '<div class="p-4 text-sm text-red-600">Usuario no encontrado.</div>',
@@ -975,17 +1368,17 @@ def admin_generate_user_reset_token(
 @router.post("/admin/users/{user_id}/send-reset-email", response_class=HTMLResponse)
 def admin_send_user_reset_email(
     request: Request,
-    user_id: str,
+    user_id: int,
     token: str = Form(...),
     reset_url: str = Form(...),
-    current_user: AppUser = Depends(get_current_user_web),
+    current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Envía por correo la clave temporal generada previamente por el administrador."""
     if current_user.role != "Admon":
         return _render_forbidden(request, current_user)
 
-    target_user = db.get(AppUser, user_id)
+    target_user = db.get(Usuario, user_id)
     if target_user is None:
         return HTMLResponse(
             '<div class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">Usuario no encontrado.</div>',

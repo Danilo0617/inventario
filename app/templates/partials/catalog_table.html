@@ -1,4 +1,4 @@
-{% set is_admin = current_user.role == "Admon" %}
+{% set is_admin = current_user.role in ["Admon", "Encargado"] %}
 {% if error_message %}
 <div class="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm flex items-center justify-between">
   <span>{{ error_message }}</span>
@@ -14,10 +14,13 @@
     <table class="min-w-full divide-y divide-gray-200">
       <thead class="bg-gray-50">
         <tr>
-          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Código</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
           <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Producto</th>
-          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tipo</th>
-          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Dimensiones</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Categoría</th>
+          <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unidad / Medidas</th>
+          {% if is_admin %}
+          <th class="px-4 md:px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Costo / Venta</th>
+          {% endif %}
           <th class="px-4 md:px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-1/3">Estado de Stock (Reglas)</th>
           {% if is_admin %}
           <th data-no-filter="true" class="px-4 md:px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
@@ -27,24 +30,36 @@
       <tbody class="bg-white divide-y divide-gray-200">
         {% for product in products %}
         <tr class="hover:bg-gray-50">
-          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ product.code }}</td>
-          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ product.name }}</td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ product.sku }}</td>
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+            <div class="font-medium">{{ product.nombre }}</div>
+            {% if product.descripcion %}
+            <div class="text-xs text-gray-400 truncate max-w-xs">{{ product.descripcion }}</div>
+            {% endif %}
+          </td>
           <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full {{ 'bg-blue-100 text-blue-800' if product.type == 'Plancha' else 'bg-green-100 text-green-800' }}">
-              {{ product.type }}
+            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
+              {{ product.categoria_nombre }}
             </span>
           </td>
           <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-            {% if product.type == 'Plancha' and product.height and product.width %}
-              {{ format_number(product.height) }}m x {{ format_number(product.width) }}m
-            {% else %}
-              -
+            <div>{{ product.unidad_medida_nombre }} ({{ product.unidad_abreviatura }})</div>
+            {% if product.es_medida and product.alto and product.ancho %}
+            <div class="text-xs text-indigo-600 font-medium">
+              {{ format_number(product.alto) }}m × {{ format_number(product.ancho) }}m ({{ format_number(product.area) }} m²)
+            </div>
             {% endif %}
           </td>
+          {% if is_admin %}
+          <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-right text-gray-600">
+            <div>Q{{ format_currency(product.costo_unitario) }}</div>
+            <div class="text-xs text-gray-400">Venta: Q{{ format_currency(product.precio_venta) }}</div>
+          </td>
+          {% endif %}
           <td class="px-4 md:px-6 py-4 whitespace-nowrap">
             <div class="flex flex-col gap-1">
               <div class="flex justify-between items-center mb-1">
-                <span class="text-sm font-bold text-gray-800">{{ format_number(product.quantity, 0) }} Unid.</span>
+                <span class="text-sm font-bold text-gray-800">{{ format_number(product.stock_actual) }} {{ product.unidad_abreviatura }}</span>
                 {% if product.status == 'Bajo' %}
                 <span class="px-2 py-0.5 inline-flex text-xs leading-4 font-semibold rounded-full border gap-1 items-center bg-red-100 text-red-800 border-red-200">
                   <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> Bajo
@@ -64,8 +79,8 @@
                 <div class="h-2.5 rounded-full {{ bar_color }} transition-all duration-500" style="width: {{ product.stock_percent }}%"></div>
               </div>
               <div class="flex justify-between text-[10px] text-gray-400 mt-0.5">
-                <span>Min: {{ product.min_quantity }}</span>
-                <span>Max: {{ product.max_quantity }}</span>
+                <span>Min: {{ format_number(product.stock_minimo) }}</span>
+                <span>Max: {{ format_number(product.stock_maximo) if product.stock_maximo is not none else '∞' }}</span>
               </div>
             </div>
           </td>
@@ -76,13 +91,17 @@
                 type="button"
                 onclick="openEditProduct(this)"
                 data-id="{{ product.id }}"
-                data-code="{{ product.code }}"
-                data-name="{{ product.name }}"
-                data-type="{{ product.type }}"
-                data-min="{{ product.min_quantity }}"
-                data-max="{{ product.max_quantity }}"
-                data-height="{{ product.height or '' }}"
-                data-width="{{ product.width or '' }}"
+                data-sku="{{ product.sku }}"
+                data-nombre="{{ product.nombre }}"
+                data-categoria="{{ product.categoria_id }}"
+                data-unidad="{{ product.unidad_medida_id }}"
+                data-alto="{{ product.alto or '' }}"
+                data-ancho="{{ product.ancho or '' }}"
+                data-costo="{{ product.costo_unitario }}"
+                data-precio="{{ product.precio_venta }}"
+                data-min="{{ product.stock_minimo }}"
+                data-max="{{ product.stock_maximo if product.stock_maximo is not none else '' }}"
+                data-descripcion="{{ product.descripcion or '' }}"
                 class="text-blue-600 hover:text-blue-900 p-1.5 hover:bg-blue-50 rounded transition-colors"
                 title="Editar"
               >
@@ -93,7 +112,7 @@
                 hx-delete="/catalog/products/{{ product.id }}?force=true"
                 hx-target="#catalog-table-container"
                 hx-swap="innerHTML"
-                hx-confirm="¿Está seguro de eliminar este producto y su historial asociado? Esta acción no se puede deshacer."
+                hx-confirm="¿Está seguro de eliminar este producto y su historial en Kardex? Esta acción no se puede deshacer."
                 class="text-red-600 hover:text-red-900 p-1.5 hover:bg-red-50 rounded transition-colors"
                 title="Eliminar"
               >
@@ -105,7 +124,7 @@
         </tr>
         {% else %}
         <tr data-empty-row="true">
-          <td colspan="{{ 6 if is_admin else 5 }}" class="px-6 py-10 text-center text-gray-500">
+          <td colspan="{{ 7 if is_admin else 5 }}" class="px-6 py-10 text-center text-gray-500">
             No hay productos en el catálogo.
           </td>
         </tr>

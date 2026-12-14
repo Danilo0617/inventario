@@ -11,7 +11,7 @@
       hx-get="/search/table"
       hx-target="#history-table-container"
       hx-swap="innerHTML"
-      hx-trigger="keyup changed delay:250ms from:#search-input, change from:#search-start-date, change from:#search-end-date"
+      hx-trigger="submit, keyup changed delay:250ms from:#search-input, change from:#search-start-date, change from:#search-end-date"
       class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 flex flex-col lg:flex-row gap-4 justify-between items-start lg:items-center"
     >
       <input type="hidden" name="movement_type" id="filter-type-input" value="{{ filter_type or 'Todos' }}" />

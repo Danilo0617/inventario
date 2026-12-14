@@ -1,5 +1,47 @@
 """Modelos ORM de SQLAlchemy."""
 
-from app.models.inventory import AppUser, Movement, PasswordResetToken, Product
+from app.models.inventory import (
+    Almacen,
+    Auditoria,
+    Categoria,
+    Cliente,
+    DetalleFactura,
+    DetalleOrdenCompra,
+    DetalleOrdenVenta,
+    EncabezadoFactura,
+    Kardex,
+    OrdenCompra,
+    OrdenVenta,
+    PasswordResetToken,
+    Persona,
+    Producto,
+    Proveedor,
+    Role,
+    Stock,
+    TipoMovimiento,
+    UnidadMedida,
+    Usuario,
+)
 
-__all__ = ["Product", "Movement", "AppUser", "PasswordResetToken"]
+__all__ = [
+    "Role",
+    "Persona",
+    "Usuario",
+    "Auditoria",
+    "Categoria",
+    "UnidadMedida",
+    "Producto",
+    "Almacen",
+    "Stock",
+    "TipoMovimiento",
+    "Kardex",
+    "Cliente",
+    "Proveedor",
+    "OrdenCompra",
+    "DetalleOrdenCompra",
+    "OrdenVenta",
+    "DetalleOrdenVenta",
+    "EncabezadoFactura",
+    "DetalleFactura",
+    "PasswordResetToken",
+]

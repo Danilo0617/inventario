@@ -2,7 +2,7 @@
 {% block title %}Catálogo y Reglas - DaymStock{% endblock %}
 
 {% block content %}
-{% set is_admin = current_user.role == "Admon" %}
+{% set is_admin = current_user.role in ["Admon", "Encargado"] %}
 <div class="space-y-6">
   <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
     <h2 class="text-2xl md:text-3xl font-bold text-gray-800">Catálogo y Reglas</h2>
@@ -41,6 +41,7 @@
 
     if (shouldOpen) {
       container.classList.remove('hidden');
+      toggleMeasureFields();
     } else {
       container.classList.add('hidden');
       resetCatalogForm();
@@ -54,22 +55,28 @@
     htmx.process(form);
     document.getElementById('catalog-form-title').textContent = 'Agregar Nuevo Producto';
     document.getElementById('catalog-submit-label').textContent = 'Guardar Producto';
-    document.getElementById('prod-code').value = '';
-    document.getElementById('prod-name').value = '';
-    document.getElementById('prod-type').value = 'Plancha';
+    document.getElementById('prod-sku').value = '';
+    document.getElementById('prod-nombre').value = '';
+    document.getElementById('prod-categoria').selectedIndex = 0;
+    document.getElementById('prod-unidad').selectedIndex = 0;
+    document.getElementById('prod-costo').value = '0';
+    document.getElementById('prod-precio').value = '0';
     document.getElementById('prod-min').value = '5';
     document.getElementById('prod-max').value = '100';
-    document.getElementById('prod-height').value = '';
-    document.getElementById('prod-width').value = '';
+    document.getElementById('prod-alto').value = '';
+    document.getElementById('prod-ancho').value = '';
     document.getElementById('prod-area').value = '';
-    togglePlanchaFields();
+    document.getElementById('prod-descripcion').value = '';
+    toggleMeasureFields();
   }
 
-  function togglePlanchaFields() {
-    const typeEl = document.getElementById('prod-type');
-    const fields = document.getElementById('plancha-dimensions-fields');
-    if (!typeEl || !fields) return;
-    if (typeEl.value === 'Plancha') {
+  function toggleMeasureFields() {
+    const unitSelect = document.getElementById('prod-unidad');
+    const fields = document.getElementById('product-dimensions-fields');
+    if (!unitSelect || !fields) return;
+    const opt = unitSelect.options[unitSelect.selectedIndex];
+    const esMedida = opt?.dataset?.esMedida === 'true';
+    if (esMedida) {
       fields.classList.remove('hidden');
     } else {
       fields.classList.add('hidden');
@@ -78,8 +85,8 @@
   }
 
   function computeCatalogArea() {
-    const h = parseFloat(document.getElementById('prod-height')?.value || '0') || 0;
-    const w = parseFloat(document.getElementById('prod-width')?.value || '0') || 0;
+    const h = parseFloat(document.getElementById('prod-alto')?.value || '0') || 0;
+    const w = parseFloat(document.getElementById('prod-ancho')?.value || '0') || 0;
     const areaInput = document.getElementById('prod-area');
     if (areaInput) {
       const area = h * w;
@@ -98,14 +105,18 @@
 
     document.getElementById('catalog-form-title').textContent = 'Editar Producto';
     document.getElementById('catalog-submit-label').textContent = 'Actualizar Producto';
-    document.getElementById('prod-code').value = data.code || '';
-    document.getElementById('prod-name').value = data.name || '';
-    document.getElementById('prod-type').value = data.type || 'Plancha';
+    document.getElementById('prod-sku').value = data.sku || '';
+    document.getElementById('prod-nombre').value = data.nombre || '';
+    if (data.categoria) document.getElementById('prod-categoria').value = data.categoria;
+    if (data.unidad) document.getElementById('prod-unidad').value = data.unidad;
+    document.getElementById('prod-costo').value = data.costo || '0';
+    document.getElementById('prod-precio').value = data.precio || '0';
     document.getElementById('prod-min').value = data.min || '5';
-    document.getElementById('prod-max').value = data.max || '100';
-    document.getElementById('prod-height').value = data.height || '';
-    document.getElementById('prod-width').value = data.width || '';
-    togglePlanchaFields();
+    document.getElementById('prod-max').value = data.max || '';
+    document.getElementById('prod-alto').value = data.alto || '';
+    document.getElementById('prod-ancho').value = data.ancho || '';
+    document.getElementById('prod-descripcion').value = data.descripcion || '';
+    toggleMeasureFields();
 
     container.classList.remove('hidden');
     window.scrollTo({ top: 0, behavior: 'smooth' });

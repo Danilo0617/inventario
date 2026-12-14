@@ -3,21 +3,25 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.core.database import Base, get_db
 from app.core.security import hash_password
 from app.main import create_app
-from app.models.inventory import AppUser
+from app.models.inventory import Persona, Role, Usuario
+from app.services.seed_service import seed_initial_data
 
 
 @pytest.fixture(autouse=True)
 def isolate_test_settings(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
-    """Aisla la configuración en pruebas para no leer credenciales SMTP reales de .env."""
+    """Aisla la configuración en pruebas para no leer credenciales reales de .env."""
     monkeypatch.setenv("SMTP_HOST", "")
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("SUPABASE_URL", "")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -25,7 +29,7 @@ def isolate_test_settings(monkeypatch: pytest.MonkeyPatch) -> Generator[None, No
 
 @pytest.fixture()
 def db_session(tmp_path: Path) -> Generator[Session, None, None]:
-    """Provee una base SQLite aislada y limpia para cada prueba."""
+    """Provee una base SQLite aislada y limpia con catálogos y 3 usuarios semilla."""
     db_path = tmp_path / "test_inventario.db"
     engine = create_engine(
         f"sqlite:///{db_path}",
@@ -46,26 +50,45 @@ def db_session(tmp_path: Path) -> Generator[Session, None, None]:
 
     session = TestingSessionLocal()
     try:
-        # Usuarios semilla para pruebas por rol
+        seed_initial_data(session)
+        emp_role = session.scalar(select(Role).where(Role.nombre == "Empleado"))
+        lec_role = session.scalar(select(Role).where(Role.nombre == "Lector"))
+        assert emp_role is not None and lec_role is not None
+
+        emp_persona = Persona(
+            tipo_persona="NATURAL",
+            tipo_documento="INTERNO",
+            numero_documento="EMP-0001",
+            nombres="Empleado",
+            apellidos="Bodega",
+            email="empleado@daymstock.com",
+        )
+        lec_persona = Persona(
+            tipo_persona="NATURAL",
+            tipo_documento="INTERNO",
+            numero_documento="LEC-0001",
+            nombres="Usuario",
+            apellidos="Lector",
+            email="lector@daymstock.com",
+        )
+        session.add_all([emp_persona, lec_persona])
+        session.flush()
+
         session.add_all(
             [
-                AppUser(
-                    name="Admin Principal",
-                    email="admin@daymstock.com",
-                    password=hash_password("123456"),
-                    role="Admon",
+                Usuario(
+                    persona_id=emp_persona.id,
+                    rol_id=emp_role.id,
+                    username="empleado",
+                    password_hash=hash_password("123456"),
+                    must_change_password=False,
                 ),
-                AppUser(
-                    name="Empleado Bodega",
-                    email="empleado@daymstock.com",
-                    password=hash_password("123456"),
-                    role="Empleado",
-                ),
-                AppUser(
-                    name="Usuario Lector",
-                    email="lector@daymstock.com",
-                    password=hash_password("123456"),
-                    role="Lector",
+                Usuario(
+                    persona_id=lec_persona.id,
+                    rol_id=lec_role.id,
+                    username="lector",
+                    password_hash=hash_password("123456"),
+                    must_change_password=False,
                 ),
             ]
         )
