@@ -28,20 +28,52 @@
         <input
           type="text"
           disabled
-          value="{{ movement.product_name }}"
+          value="{{ movement.product_sku }} - {{ movement.product_name }}"
           class="w-full p-3 border border-gray-200 rounded-lg bg-gray-50 text-gray-500 font-medium"
         />
       </div>
 
+      {% if movement.es_medida %}
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Alto (m)</label>
+          <input
+            id="edit-mov-alto"
+            type="number"
+            name="alto"
+            step="0.01"
+            min="0.001"
+            value="{{ movement.alto or '' }}"
+            oninput="updateEditMeasureArea()"
+            class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Ancho (m)</label>
+          <input
+            id="edit-mov-ancho"
+            type="number"
+            name="ancho"
+            step="0.01"
+            min="0.001"
+            value="{{ movement.ancho or '' }}"
+            oninput="updateEditMeasureArea()"
+            class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+      </div>
+      {% endif %}
+
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Cantidad</label>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Cantidad ({{ movement.unit_abbr }})</label>
         <input
+          id="edit-mov-qty"
           type="number"
           name="quantity"
           required
-          min="0"
-          step="1"
-          value="{{ format_number(movement.quantity, 0)|replace(',', '') }}"
+          min="0.001"
+          step="any"
+          value="{{ movement.quantity }}"
           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
         />
       </div>
@@ -49,12 +81,12 @@
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Almacén</label>
         <select
-          name="warehouse"
+          name="almacen_id"
           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white"
         >
-          {% for wh in ["Principal", "Secundario", "Showroom", "Ajuste Admin"] %}
-          <option value="{{ wh }}" {{ 'selected' if movement.warehouse == wh else '' }}>
-            {{ 'Almacén ' ~ wh if wh in ['Principal', 'Secundario'] else wh }}
+          {% for alm in almacenes %}
+          <option value="{{ alm.id }}" {{ 'selected' if movement.almacen_id == alm.id else '' }}>
+            {{ alm.nombre }}
           </option>
           {% endfor %}
         </select>
@@ -88,3 +120,14 @@
     </form>
   </div>
 </div>
+
+<script>
+  function updateEditMeasureArea() {
+    const h = parseFloat(document.getElementById('edit-mov-alto')?.value || '0') || 0;
+    const w = parseFloat(document.getElementById('edit-mov-ancho')?.value || '0') || 0;
+    const qty = document.getElementById('edit-mov-qty');
+    if (qty && h > 0 && w > 0) {
+      qty.value = Number((h * w).toFixed(3));
+    }
+  }
+</script>

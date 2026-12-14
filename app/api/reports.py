@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import require_roles
-from app.models.inventory import AppUser
+from app.models.inventory import Usuario
 from app.schemas.movement import MovementOut
 from app.schemas.report import DifferenceItem, ReportResponse, ReportTab
 from app.services.export_service import generate_report_excel, generate_report_pdf
@@ -91,10 +91,10 @@ def get_report(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     show_all: bool = Query(default=False),
-    _admin: AppUser = Depends(require_roles("Admon")),
+    _manager: Usuario = Depends(require_roles("Admon", "Encargado")),
     db: Session = Depends(get_db),
 ) -> ReportResponse:
-    """Genera los datos de reporte de ingresos, salidas o diferencia de áreas (solo Admon)."""
+    """Genera los datos de reporte de ingresos, salidas o diferencia de áreas (Admon o Encargado)."""
     date_label, movs, diffs = _build_report_payload(db, tab, start_date, end_date, show_all)
     return ReportResponse(
         tab=tab,
@@ -110,7 +110,7 @@ def export_report_pdf(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     show_all: bool = Query(default=False),
-    _admin: AppUser = Depends(require_roles("Admon")),
+    _manager: Usuario = Depends(require_roles("Admon", "Encargado")),
     db: Session = Depends(get_db),
 ) -> Response:
     """Descarga el reporte completo en formato PDF (Totales, Ingresos, Salidas y Diferencias)."""
@@ -134,7 +134,7 @@ def export_report_excel(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     show_all: bool = Query(default=False),
-    _admin: AppUser = Depends(require_roles("Admon")),
+    _manager: Usuario = Depends(require_roles("Admon", "Encargado")),
     db: Session = Depends(get_db),
 ) -> Response:
     """Descarga el reporte completo en Excel (.xlsx) con hojas Ingresos, Salidas, Diferencia y Totales."""

@@ -11,7 +11,7 @@ from app.api import api_router
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine, ensure_schema_columns, get_db
 from app.core.security import WebAuthRedirect, WebPasswordChangeRequired
-from app.services.user_service import seed_default_admin
+from app.services.seed_service import seed_initial_data
 from app.web.routes import router as web_router
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -19,11 +19,11 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Inicializa tablas, columnas compatibles y usuario administrador por defecto al arrancar."""
+    """Inicializa tablas, columnas compatibles y catálogos/admin inicial al arrancar."""
     Base.metadata.create_all(bind=engine)
     ensure_schema_columns(engine)
     with SessionLocal() as db:
-        seed_default_admin(db)
+        seed_initial_data(db)
     yield
 
 

@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-UserRole = Literal["Admon", "Empleado", "Lector"]
+UserRole = Literal["Admon", "Encargado", "Empleado", "Lector"]
 
 
 class UserCreate(BaseModel):
@@ -27,7 +27,7 @@ class UserOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    id: int
     name: str
     email: str
     role: str
@@ -44,7 +44,7 @@ class AdminResetTokenRequest(BaseModel):
 class AdminResetTokenResponse(BaseModel):
     """Respuesta al generar una clave temporal para un usuario."""
 
-    user_id: str
+    user_id: int
     user_name: str
     email: str
     token: str

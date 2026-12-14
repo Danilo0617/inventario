@@ -1,0 +1,129 @@
+{% set can_write = current_user.role in ["Admon", "Encargado", "Empleado"] %}
+<div id="invoice-detail-modal" class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+  <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
+    <div class="flex justify-between items-start gap-4 mb-5 border-b pb-4">
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h3 class="text-xl font-bold text-gray-800">
+            Factura {{ invoice.serie }}-{{ invoice.numero_factura }}
+          </h3>
+          {% set inv_cls =
+            'bg-emerald-100 text-emerald-800' if invoice.estado == 'PAGADA' else (
+            'bg-red-100 text-red-800' if invoice.estado == 'ANULADA' else 'bg-amber-100 text-amber-800') %}
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {{ inv_cls }}">
+            {{ invoice.estado }}
+          </span>
+        </div>
+        <p class="text-xs text-gray-500 mt-1">
+          Emitida: {{ format_datetime(invoice.fecha_emision) }}
+          {% if invoice.numero_orden %} · Orden {{ invoice.numero_orden }}{% endif %}
+          · Pago: {{ invoice.metodo_pago }}
+        </p>
+      </div>
+      <button
+        type="button"
+        onclick="document.getElementById('modal-container').innerHTML = ''"
+        class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full p-1 transition-colors"
+      >
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <div class="mb-4 p-3.5 rounded-lg bg-gray-50 border border-gray-200 text-sm">
+      <p class="font-semibold text-gray-800">{{ invoice.cliente_nombre }}</p>
+      <p class="text-xs text-gray-600 mt-0.5">{{ invoice.cliente_documento }}{% if invoice.cliente_direccion %} · {{ invoice.cliente_direccion }}{% endif %}</p>
+    </div>
+
+    <div class="overflow-x-auto border border-gray-200 rounded-lg mb-4">
+      <table class="min-w-full divide-y divide-gray-200 text-sm">
+        <thead class="bg-gray-50">
+          <tr>
+            <th class="px-4 py-2.5 text-left text-xs font-medium text-gray-500 uppercase">Producto</th>
+            <th class="px-4 py-2.5 text-right text-xs font-medium text-gray-500 uppercase">Cant.</th>
+            <th class="px-4 py-2.5 text-right text-xs font-medium text-gray-500 uppercase">Precio</th>
+            <th class="px-4 py-2.5 text-right text-xs font-medium text-gray-500 uppercase">IVA</th>
+            <th class="px-4 py-2.5 text-right text-xs font-medium text-gray-500 uppercase">Total</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200 bg-white">
+          {% for item in invoice.detalles %}
+          <tr>
+            <td class="px-4 py-2.5">
+              <div class="flex items-center gap-2">
+                <span class="font-medium text-gray-900">{{ item.descripcion }}</span>
+                {% if item.tipo_item == 'SERVICIO' %}
+                <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-100 text-amber-800">
+                  Servicio
+                </span>
+                {% endif %}
+              </div>
+              <span class="block text-xs text-gray-400">{{ item.product_sku }}</span>
+            </td>
+            <td class="px-4 py-2.5 text-right text-gray-700">{{ format_number(item.cantidad) }}</td>
+            <td class="px-4 py-2.5 text-right text-gray-700">Q{{ format_currency(item.precio_unitario) }}</td>
+            <td class="px-4 py-2.5 text-right text-gray-500">Q{{ format_currency(item.impuesto_monto) }}</td>
+            <td class="px-4 py-2.5 text-right font-semibold text-gray-900">Q{{ format_currency(item.total_linea) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 pt-2">
+      <div class="text-xs text-gray-500">
+        {% if invoice.observaciones %}
+        <p><span class="font-semibold text-gray-700">Notas:</span> {{ invoice.observaciones }}</p>
+        {% endif %}
+      </div>
+
+      <div class="w-full sm:w-64 space-y-1 text-sm bg-blue-50/60 border border-blue-100 rounded-lg p-3">
+        <div class="flex justify-between text-gray-600">
+          <span>Subtotal:</span>
+          <span>Q{{ format_currency(invoice.subtotal) }}</span>
+        </div>
+        <div class="flex justify-between text-gray-600">
+          <span>Descuento:</span>
+          <span>Q{{ format_currency(invoice.descuento) }}</span>
+        </div>
+        <div class="flex justify-between text-gray-600">
+          <span>Impuestos (IVA):</span>
+          <span>Q{{ format_currency(invoice.impuestos) }}</span>
+        </div>
+        <div class="flex justify-between font-bold text-base text-[#001f3f] border-t border-blue-200 pt-1.5 mt-1.5">
+          <span>Total:</span>
+          <span>Q{{ format_currency(invoice.total) }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap justify-end gap-3 mt-6 pt-4 border-t">
+      {% if can_write and invoice.estado in ['EMITIDA', 'PARCIAL'] %}
+      <button
+        type="button"
+        hx-post="/sales/invoices/{{ invoice.id }}/pay"
+        hx-target="#modal-container"
+        hx-swap="innerHTML"
+        hx-on::after-request="if(event.detail.successful && window.htmx) { htmx.ajax('GET', '/sales/table', '#sales-table-container'); }"
+        class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium shadow-sm transition-colors"
+      >
+        <i data-lucide="check-circle" class="w-4 h-4"></i> Marcar Pagada
+      </button>
+      {% endif %}
+
+      <a
+        href="/api/v1/sales/invoices/{{ invoice.id }}/pdf"
+        class="bg-[#001f3f] hover:bg-blue-900 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium shadow-sm transition-colors"
+      >
+        <i data-lucide="file-down" class="w-4 h-4"></i> Descargar PDF
+      </a>
+
+      <button
+        type="button"
+        onclick="document.getElementById('modal-container').innerHTML = ''"
+        class="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg text-sm font-medium transition-colors"
+      >
+        Cerrar
+      </button>
+    </div>
+  </div>
+</div>

@@ -7,7 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <link rel="stylesheet" href="/static/css/app.css" />
+  <link rel="stylesheet" href="/static/css/app.css?v=2" />
 </head>
 <body class="min-h-screen text-gray-900 antialiased">
   {% block body %}
@@ -16,8 +16,8 @@
 
     {% include "partials/sidebar.html" %}
 
-    <main class="flex-1 p-4 md:p-8 pt-20 md:pt-24 transition-all duration-300 w-full overflow-x-hidden relative z-10">
-      <div class="max-w-7xl mx-auto">
+    <main class="flex-1 px-4 sm:px-6 lg:px-8 pb-24 lg:pb-8 pt-20 md:pt-24 transition-all duration-300 w-full overflow-x-hidden relative z-10">
+      <div class="w-full">
         {% block content %}{% endblock %}
       </div>
     </main>
@@ -50,11 +50,13 @@
         sidebar.classList.remove('-translate-x-full');
         sidebar.classList.add('translate-x-0');
         if (backdrop) backdrop.classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
         if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
       } else {
         sidebar.classList.add('-translate-x-full');
         sidebar.classList.remove('translate-x-0');
         if (backdrop) backdrop.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden');
         if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
       }
     }
@@ -62,6 +64,15 @@
     function toggleMobileSidebar(forceState) {
       toggleSidebar(forceState);
     }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const sidebarLinks = document.querySelectorAll('#app-sidebar nav a[href]');
+      sidebarLinks.forEach((link) => {
+        link.addEventListener('click', () => {
+          toggleSidebar(false);
+        });
+      });
+    });
 
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {

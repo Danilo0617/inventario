@@ -11,21 +11,21 @@
     class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"
   >
     <div>
-      <label class="block text-sm font-medium text-gray-700 mb-1">Código</label>
+      <label class="block text-sm font-medium text-gray-700 mb-1">SKU / Código</label>
       <input
-        id="prod-code"
-        name="code"
+        id="prod-sku"
+        name="sku"
         type="text"
         required
         placeholder="Ej: MAR-001"
         class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500 placeholder-gray-400"
       />
     </div>
-    <div>
+    <div class="lg:col-span-2">
       <label class="block text-sm font-medium text-gray-700 mb-1">Nombre Producto</label>
       <input
-        id="prod-name"
-        name="name"
+        id="prod-nombre"
+        name="nombre"
         type="text"
         required
         placeholder="Ej: Mármol Carrara"
@@ -33,28 +33,76 @@
       />
     </div>
     <div>
-      <label class="block text-sm font-medium text-gray-700 mb-1">Tipo</label>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Categoría</label>
       <select
-        id="prod-type"
-        name="type"
-        onchange="togglePlanchaFields()"
+        id="prod-categoria"
+        name="categoria_id"
+        required
         class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 bg-white"
       >
-        <option value="Plancha">Plancha</option>
-        <option value="Unidad">Unidad</option>
+        {% for cat in categorias %}
+        <option value="{{ cat.id }}">{{ cat.nombre }}</option>
+        {% endfor %}
       </select>
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Unidad de Medida</label>
+      <select
+        id="prod-unidad"
+        name="unidad_medida_id"
+        required
+        onchange="toggleMeasureFields()"
+        class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 bg-white"
+      >
+        {% for unit in unidades_medida %}
+        <option
+          value="{{ unit.id }}"
+          data-es-medida="{{ 'true' if unit.es_medida else 'false' }}"
+        >
+          {{ unit.nombre }} ({{ unit.extra }})
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Costo Unitario (Q)</label>
+      <input
+        id="prod-costo"
+        name="costo_unitario"
+        type="number"
+        step="0.01"
+        min="0"
+        value="0"
+        class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+      />
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">Precio Venta (Q)</label>
+      <input
+        id="prod-precio"
+        name="precio_venta"
+        type="number"
+        step="0.01"
+        min="0"
+        value="0"
+        class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+      />
     </div>
 
     <div class="flex gap-2">
       <div class="flex-1">
         <label class="block text-xs font-medium text-gray-700 mb-1 flex items-center gap-1">
-          <span class="w-2 h-2 rounded-full bg-red-500"></span> Mínimo
+          <span class="w-2 h-2 rounded-full bg-red-500"></span> Stock Mínimo
         </label>
         <input
           id="prod-min"
-          name="min_quantity"
+          name="stock_minimo"
           type="number"
           min="0"
+          step="any"
           required
           value="5"
           class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
@@ -62,34 +110,37 @@
       </div>
       <div class="flex-1">
         <label class="block text-xs font-medium text-gray-700 mb-1 flex items-center gap-1">
-          <span class="w-2 h-2 rounded-full bg-green-500"></span> Máximo
+          <span class="w-2 h-2 rounded-full bg-green-500"></span> Stock Máximo
         </label>
         <input
           id="prod-max"
-          name="max_quantity"
+          name="stock_maximo"
           type="number"
           min="0"
-          required
+          step="any"
           value="100"
           class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
         />
       </div>
     </div>
 
-    <div id="plancha-dimensions-fields" class="md:col-span-2 lg:col-span-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div
+      id="product-dimensions-fields"
+      class="hidden md:col-span-2 lg:col-span-4 grid grid-cols-1 md:grid-cols-3 gap-4 bg-blue-50/50 border border-blue-100 rounded-lg p-3"
+    >
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">
           Alto (m) <span class="text-gray-400 font-normal text-xs">(Opcional)</span>
         </label>
         <input
-          id="prod-height"
-          name="height"
+          id="prod-alto"
+          name="alto"
           type="number"
           step="0.01"
           min="0"
           oninput="computeCatalogArea()"
           placeholder="0.00"
-          class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
+          class="w-full p-2 border border-gray-300 rounded bg-white focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
         />
       </div>
       <div>
@@ -97,26 +148,39 @@
           Ancho (m) <span class="text-gray-400 font-normal text-xs">(Opcional)</span>
         </label>
         <input
-          id="prod-width"
-          name="width"
+          id="prod-ancho"
+          name="ancho"
           type="number"
           step="0.01"
           min="0"
           oninput="computeCatalogArea()"
           placeholder="0.00"
-          class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
+          class="w-full p-2 border border-gray-300 rounded bg-white focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
         />
       </div>
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Área (m²)</label>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Área Base (m²)</label>
         <input
           id="prod-area"
           type="text"
           readonly
           placeholder="0.00"
-          class="w-full p-2 border border-gray-300 rounded bg-gray-100 text-gray-500"
+          class="w-full p-2 border border-gray-300 rounded bg-gray-100 text-gray-600 font-medium"
         />
       </div>
+    </div>
+
+    <div class="md:col-span-2 lg:col-span-4">
+      <label class="block text-sm font-medium text-gray-700 mb-1">
+        Descripción <span class="text-xs text-gray-400">(Opcional)</span>
+      </label>
+      <input
+        id="prod-descripcion"
+        name="descripcion"
+        type="text"
+        placeholder="Detalles o especificaciones..."
+        class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 placeholder-gray-400"
+      />
     </div>
 
     <div class="md:col-span-2 lg:col-span-4 flex justify-end mt-2 gap-2">

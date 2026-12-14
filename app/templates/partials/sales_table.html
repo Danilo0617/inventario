@@ -1,0 +1,156 @@
+{% set is_admin = current_user.role in ["Admon", "Encargado"] %}
+{% set can_write = current_user.role in ["Admon", "Encargado", "Empleado"] %}
+
+{% if error_message %}
+<div class="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg flex items-center gap-2 text-sm">
+  <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+  <span>{{ error_message }}</span>
+</div>
+{% endif %}
+
+{% if success_message %}
+<div class="mb-4 bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg flex items-center gap-2 text-sm">
+  <i data-lucide="check-circle" class="w-4 h-4 shrink-0"></i>
+  <span>{{ success_message }}</span>
+</div>
+{% endif %}
+
+<div data-datatable data-datatable-id="sales-table" class="bg-white rounded-lg shadow border border-gray-200">
+  <div class="px-4 md:px-6 py-3.5 border-b border-gray-200 bg-gray-50 rounded-t-lg flex flex-wrap items-center justify-between gap-3">
+    <h3 class="text-lg font-semibold text-gray-700 flex items-center gap-2">
+      <i data-lucide="shopping-bag" class="w-5 h-5 text-blue-600"></i>
+      Órdenes de Venta y Facturas
+    </h3>
+    {% include "partials/table_toolbar.html" %}
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-gray-200">
+      <thead class="bg-gray-50">
+        <tr>
+          <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Orden</th>
+          <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha</th>
+          <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cliente</th>
+          <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Almacén</th>
+          <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Estado</th>
+          <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Factura</th>
+          <th class="px-5 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Total (Q)</th>
+          <th data-no-filter="true" class="px-5 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+        </tr>
+      </thead>
+      <tbody class="bg-white divide-y divide-gray-200">
+        {% for s in sales %}
+        <tr class="hover:bg-gray-50 transition-colors">
+          <td class="px-5 py-4 whitespace-nowrap text-sm font-semibold text-gray-900">
+            {{ s.numero_orden }}
+            <span class="block text-xs font-normal text-gray-400">
+              {{ s.detalles|length }} {{ 'línea' if s.detalles|length == 1 else 'líneas' }}
+            </span>
+          </td>
+          <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-500">
+            {{ format_datetime(s.fecha_orden) }}
+          </td>
+          <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-900">
+            <span class="font-medium">{{ s.cliente_nombre }}</span>
+            <span class="block text-xs text-gray-400">{{ s.cliente_documento }}</span>
+          </td>
+          <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-500">
+            {{ s.almacen_nombre }}
+          </td>
+          <td class="px-5 py-4 whitespace-nowrap">
+            {% set badge_cls =
+              'bg-indigo-100 text-indigo-800' if s.estado == 'FACTURADA' else (
+              'bg-red-100 text-red-800' if s.estado == 'CANCELADA' else 'bg-emerald-100 text-emerald-800') %}
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {{ badge_cls }}">
+              {{ s.estado }}
+            </span>
+          </td>
+          <td class="px-5 py-4 whitespace-nowrap text-sm">
+            {% if s.factura %}
+              <div class="flex flex-col">
+                <span class="font-medium text-gray-900">
+                  {{ s.factura.serie }}-{{ s.factura.numero_factura }}
+                </span>
+                <span class="text-xs {{ 'text-emerald-600' if s.factura.estado == 'PAGADA' else ('text-red-600' if s.factura.estado == 'ANULADA' else 'text-amber-600') }}">
+                  {{ s.factura.estado }} · {{ s.factura.metodo_pago }}
+                </span>
+              </div>
+            {% else %}
+              <span class="text-xs text-gray-400 italic">Sin facturar</span>
+            {% endif %}
+          </td>
+          <td class="px-5 py-4 whitespace-nowrap text-sm text-right font-bold text-gray-900">
+            Q{{ format_currency(s.total) }}
+            {% if s.impuestos > 0 %}
+            <span class="block text-[11px] font-normal text-gray-400">
+              IVA: Q{{ format_currency(s.impuestos) }}
+            </span>
+            {% endif %}
+          </td>
+          <td class="px-5 py-4 whitespace-nowrap text-right text-sm font-medium">
+            <div class="flex items-center justify-end gap-1.5">
+              {% if not s.factura and s.estado != 'CANCELADA' and can_write %}
+              <button
+                type="button"
+                hx-get="/sales/{{ s.id }}/invoice-modal"
+                hx-target="#modal-container"
+                hx-swap="innerHTML"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium shadow-sm transition-colors"
+                title="Emitir factura para esta venta"
+              >
+                <i data-lucide="receipt" class="w-3.5 h-3.5"></i>
+                <span>Facturar</span>
+              </button>
+              {% endif %}
+
+              {% if s.factura %}
+              <button
+                type="button"
+                hx-get="/sales/invoices/{{ s.factura.id }}"
+                hx-target="#modal-container"
+                hx-swap="innerHTML"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium transition-colors"
+                title="Ver detalle de factura"
+              >
+                <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                <span>Factura</span>
+              </button>
+              <a
+                href="/api/v1/sales/invoices/{{ s.factura.id }}/pdf"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium transition-colors"
+                title="Descargar PDF de factura"
+              >
+                <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+                <span>PDF</span>
+              </a>
+              {% endif %}
+
+              {% if s.estado != 'CANCELADA' and is_admin %}
+              <button
+                type="button"
+                hx-post="/sales/{{ s.id }}/cancel"
+                hx-target="#sales-table-container"
+                hx-swap="innerHTML"
+                hx-confirm="¿Anular la venta {{ s.numero_orden }}? Esto devolverá el stock al almacén."
+                class="p-1.5 rounded-lg text-red-600 hover:text-red-800 hover:bg-red-50 transition-colors"
+                title="Anular venta"
+              >
+                <i data-lucide="ban" class="w-4 h-4"></i>
+              </button>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr data-empty-row="true">
+          <td colspan="8" class="px-6 py-12 text-center text-gray-500 italic">
+            Aún no hay ventas registradas. Haz clic en "+ Nueva Venta" para comenzar.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% include "partials/table_footer.html" %}
+</div>

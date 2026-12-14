@@ -2,7 +2,7 @@
   <div class="px-4 md:px-6 py-3.5 border-b border-gray-200 bg-gray-50 rounded-t-lg flex flex-wrap items-center justify-between gap-3">
     <h3 class="text-lg font-semibold text-gray-700 flex items-center gap-2">
       <i data-lucide="list" class="w-5 h-5 text-blue-600"></i>
-      Registros de Movimientos
+      Registros de Movimientos (Kardex)
     </h3>
     {% include "partials/table_toolbar.html" %}
   </div>
@@ -16,6 +16,8 @@
           <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Medidas</th>
           <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Almacén</th>
           <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Cantidad</th>
+          <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Stock Resultante</th>
+          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Notas</th>
         </tr>
       </thead>
       <tbody class="bg-white divide-y divide-gray-200">
@@ -34,22 +36,31 @@
               {{ m.type }}
             </span>
           </td>
-          <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ m.product_name }}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+            <span class="font-medium">{{ m.product_name }}</span>
+            <span class="block text-xs text-gray-400">{{ m.product_sku }}</span>
+          </td>
           <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-            {% if m.height and m.width %}
-              {{ format_number(m.height) }}m x {{ format_number(m.width) }}m
+            {% if m.alto and m.ancho %}
+              {{ format_number(m.alto) }}m × {{ format_number(m.ancho) }}m
             {% else %}
               -
             {% endif %}
           </td>
           <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ m.warehouse }}</td>
           <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-semibold text-gray-900">
-            {{ format_number(m.quantity, 0) }}
+            {{ format_number(m.quantity) }} {{ m.unit_abbr }}
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-600">
+            {{ format_number(m.stock_after) }} {{ m.unit_abbr }}
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 truncate max-w-xs">
+            {{ m.notes or '-' }}
           </td>
         </tr>
         {% else %}
         <tr data-empty-row="true">
-          <td colspan="6" class="px-6 py-10 text-center text-gray-500 italic">
+          <td colspan="8" class="px-6 py-10 text-center text-gray-500 italic">
             No se encontraron registros que coincidan con los filtros.
           </td>
         </tr>

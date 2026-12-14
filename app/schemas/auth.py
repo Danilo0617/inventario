@@ -13,7 +13,7 @@ class AuthUserOut(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    id: int
     name: str
     email: str
     role: str

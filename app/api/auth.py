@@ -1,5 +1,4 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -8,7 +7,7 @@ from app.core.security import (
     create_access_token,
     get_current_user_api_allow_password_change,
 )
-from app.models.inventory import AppUser
+from app.models.inventory import Usuario
 from app.schemas.auth import (
     AuthUserOut,
     ChangePasswordRequest,
@@ -27,7 +26,7 @@ from app.services.password_reset_service import (
     consume_reset_token,
     create_reset_token_for_user,
 )
-from app.services.user_service import authenticate_user
+from app.services.user_service import authenticate_user, find_user_by_email_or_username
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
@@ -51,7 +50,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
 
 @router.get("/me", response_model=AuthUserOut)
 def me(
-    current_user: AppUser = Depends(get_current_user_api_allow_password_change),
+    current_user: Usuario = Depends(get_current_user_api_allow_password_change),
 ) -> AuthUserOut:
     """Retorna el perfil del usuario autenticado."""
     return AuthUserOut.model_validate(current_user)
@@ -65,10 +64,7 @@ def forgot_password(
 ) -> ForgotPasswordResponse:
     """Genera un token temporal y lo envía al correo del usuario si la cuenta existe."""
     settings = get_settings()
-    normalized_email = payload.email.strip().lower()
-    user = db.scalar(
-        select(AppUser).where(func.lower(AppUser.email) == normalized_email)
-    )
+    user = find_user_by_email_or_username(db, payload.email)
 
     email_sent = False
     dev_token: str | None = None
@@ -124,7 +120,7 @@ def reset_login(
 @router.post("/change-password", response_model=MessageResponse)
 def change_password(
     payload: ChangePasswordRequest,
-    current_user: AppUser = Depends(get_current_user_api_allow_password_change),
+    current_user: Usuario = Depends(get_current_user_api_allow_password_change),
     db: Session = Depends(get_db),
 ) -> MessageResponse:
     """Cambia la contraseña únicamente cuando el usuario ingresó mediante clave temporal."""
