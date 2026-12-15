@@ -35,6 +35,13 @@
               {% endif %}
               {{ m.type }}
             </span>
+            {% if m.type == 'Salida' %}
+              {% if m.referencia_tipo == 'ORDEN_VENTA' %}
+              <span class="mt-1 block text-[10px] font-semibold text-indigo-700">En Venta</span>
+              {% else %}
+              <span class="mt-1 block text-[10px] font-medium text-amber-700">Sin vender</span>
+              {% endif %}
+            {% endif %}
           </td>
           <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
             <span class="font-medium">{{ m.product_name }}</span>

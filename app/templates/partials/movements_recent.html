@@ -36,6 +36,13 @@
             <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full {{ 'bg-green-100 text-green-800' if movement.type == 'Ingreso' else ('bg-red-100 text-red-800' if movement.type == 'Salida' else 'bg-yellow-100 text-yellow-800') }}">
               {{ movement.type }}
             </span>
+            {% if movement.type == 'Salida' %}
+              {% if movement.referencia_tipo == 'ORDEN_VENTA' %}
+              <span class="mt-1 block text-[10px] font-semibold text-indigo-700">En Venta</span>
+              {% else %}
+              <span class="mt-1 block text-[10px] font-medium text-amber-700">Sin vender</span>
+              {% endif %}
+            {% endif %}
           </td>
           <td class="px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-900">
             <span class="font-medium">{{ movement.product_name }}</span>

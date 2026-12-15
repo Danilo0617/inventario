@@ -59,5 +59,7 @@ class MovementOut(BaseModel):
     total_cost: float
     stock_before: float
     stock_after: float
+    referencia_tipo: str | None = None
+    referencia_id: int | None = None
     notes: str | None = None
     created_at: datetime

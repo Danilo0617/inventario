@@ -495,9 +495,6 @@ class DetalleOrdenVenta(Base):
     """Líneas de detalle para órdenes de venta."""
 
     __tablename__ = "detalle_ordenes_venta"
-    __table_args__ = (
-        UniqueConstraint("orden_venta_id", "producto_id", name="uq_detalle_ov_producto"),
-    )
 
     id: Mapped[int] = mapped_column(BIGINT_PK, primary_key=True, autoincrement=True)
     orden_venta_id: Mapped[int] = mapped_column(
@@ -505,6 +502,9 @@ class DetalleOrdenVenta(Base):
     )
     producto_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("productos.id"), nullable=True
+    )
+    kardex_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("kardex.id"), nullable=True
     )
     tipo_item: Mapped[str] = mapped_column(String(20), nullable=False, default="PRODUCTO")
     descripcion: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -517,6 +517,7 @@ class DetalleOrdenVenta(Base):
 
     orden_venta: Mapped["OrdenVenta"] = relationship(back_populates="detalles")
     producto: Mapped["Producto | None"] = relationship(lazy="joined")
+    kardex: Mapped["Kardex | None"] = relationship(lazy="joined")
 
 
 class EncabezadoFactura(Base):

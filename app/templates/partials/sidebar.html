@@ -104,17 +104,59 @@
     </a>
     {% else %}
       {% for item in nav_items %}
-      {% set is_active = active_page == item.key %}
-      <a
-        href="{{ item.href }}"
-        class="flex items-center px-4 py-3 rounded-xl transition-all duration-200 group relative overflow-hidden {{ 'bg-white/15 text-white shadow-lg border border-white/10 backdrop-blur-sm' if is_active else 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent hover:border-white/5' }}"
-      >
-        {% if is_active %}
-        <div class="absolute left-0 top-0 bottom-0 w-1 bg-blue-400 rounded-l-xl"></div>
+        {% if item.key == 'sales' %}
+          {% set is_sales_group_active = active_page in ['sales', 'invoices'] %}
+          <div class="space-y-1">
+            <button
+              type="button"
+              onclick="toggleSidebarSubmenu('sidebar-ventas-submenu', 'sidebar-ventas-chevron')"
+              aria-expanded="{{ 'true' if is_sales_group_active else 'false' }}"
+              class="w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all duration-200 group relative overflow-hidden {{ 'bg-white/15 text-white shadow-lg border border-white/10 backdrop-blur-sm' if is_sales_group_active else 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent hover:border-white/5' }}"
+            >
+              {% if is_sales_group_active %}
+              <div class="absolute left-0 top-0 bottom-0 w-1 bg-blue-400 rounded-l-xl"></div>
+              {% endif %}
+              <span class="flex items-center">
+                <i data-lucide="shopping-bag" class="w-5 h-5 mr-3 transition-transform duration-200 group-hover:scale-110 {{ 'text-blue-300' if is_sales_group_active else 'text-gray-400 group-hover:text-white' }}"></i>
+                <span class="font-medium tracking-wide">Ventas</span>
+              </span>
+              <i
+                id="sidebar-ventas-chevron"
+                data-lucide="chevron-down"
+                class="w-4 h-4 text-gray-400 transition-transform duration-200 {{ 'rotate-180' if is_sales_group_active else '' }}"
+              ></i>
+            </button>
+
+            <div id="sidebar-ventas-submenu" class="pl-5 space-y-1 {{ '' if is_sales_group_active else 'hidden' }}">
+              <a
+                href="/sales"
+                class="flex items-center px-3 py-2 rounded-lg text-sm transition-colors {{ 'bg-white/15 text-white font-semibold' if active_page == 'sales' else 'text-gray-300 hover:bg-white/5 hover:text-white' }}"
+              >
+                <i data-lucide="shopping-cart" class="w-4 h-4 mr-2.5 {{ 'text-blue-300' if active_page == 'sales' else 'text-gray-400' }}"></i>
+                <span>Orden de Venta</span>
+              </a>
+              <a
+                href="/sales/invoices"
+                class="flex items-center px-3 py-2 rounded-lg text-sm transition-colors {{ 'bg-white/15 text-white font-semibold' if active_page == 'invoices' else 'text-gray-300 hover:bg-white/5 hover:text-white' }}"
+              >
+                <i data-lucide="receipt" class="w-4 h-4 mr-2.5 {{ 'text-blue-300' if active_page == 'invoices' else 'text-gray-400' }}"></i>
+                <span>Facturas</span>
+              </a>
+            </div>
+          </div>
+        {% else %}
+          {% set is_active = active_page == item.key %}
+          <a
+            href="{{ item.href }}"
+            class="flex items-center px-4 py-3 rounded-xl transition-all duration-200 group relative overflow-hidden {{ 'bg-white/15 text-white shadow-lg border border-white/10 backdrop-blur-sm' if is_active else 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent hover:border-white/5' }}"
+          >
+            {% if is_active %}
+            <div class="absolute left-0 top-0 bottom-0 w-1 bg-blue-400 rounded-l-xl"></div>
+            {% endif %}
+            <i data-lucide="{{ item.icon }}" class="w-5 h-5 mr-3 transition-transform duration-200 group-hover:scale-110 {{ 'text-blue-300' if is_active else 'text-gray-400 group-hover:text-white' }}"></i>
+            <span class="font-medium tracking-wide">{{ item.label }}</span>
+          </a>
         {% endif %}
-        <i data-lucide="{{ item.icon }}" class="w-5 h-5 mr-3 transition-transform duration-200 group-hover:scale-110 {{ 'text-blue-300' if is_active else 'text-gray-400 group-hover:text-white' }}"></i>
-        <span class="font-medium tracking-wide">{{ item.label }}</span>
-      </a>
       {% endfor %}
 
       {% if is_manager %}
@@ -180,7 +222,7 @@
 >
   <div class="grid grid-cols-5 h-16">
     {% for item in mobile_nav_items %}
-    {% set is_active = active_page == item.key %}
+    {% set is_active = active_page == item.key or (item.key == 'sales' and active_page == 'invoices') %}
     <a
       href="{{ item.href }}"
       class="relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors {{ 'text-blue-300' if is_active else 'text-gray-300 hover:text-white' }}"

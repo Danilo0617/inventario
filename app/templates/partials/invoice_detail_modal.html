@@ -103,7 +103,7 @@
         hx-post="/sales/invoices/{{ invoice.id }}/pay"
         hx-target="#modal-container"
         hx-swap="innerHTML"
-        hx-on::after-request="if(event.detail.successful && window.htmx) { htmx.ajax('GET', '/sales/table', '#sales-table-container'); }"
+        hx-on::after-request="if(event.detail.successful && window.htmx) { if(document.getElementById('sales-table-container')) htmx.ajax('GET', '/sales/table', '#sales-table-container'); if(document.getElementById('invoices-table-container')) htmx.ajax('GET', '/sales/invoices/table', '#invoices-table-container'); }"
         class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium shadow-sm transition-colors"
       >
         <i data-lucide="check-circle" class="w-4 h-4"></i> Marcar Pagada

@@ -29,6 +29,7 @@ from app.schemas.sale import (
     InvoiceCreate,
     InvoiceItemOut,
     InvoiceOut,
+    PendingExitOut,
     SaleCreate,
     SaleItemOut,
     SaleOut,
@@ -140,11 +141,15 @@ def _to_sale_out(orden: OrdenVenta) -> SaleOut:
                 id=det.id,
                 tipo_item="SERVICIO" if is_service else "PRODUCTO",
                 producto_id=det.producto_id,
+                kardex_id=det.kardex_id,
                 product_sku="SERVICIO" if is_service else (det.producto.sku if det.producto else "-"),
                 product_name=(
                     (det.descripcion or "Servicio adicional")
                     if is_service
-                    else (det.producto.nombre if det.producto else (det.descripcion or "-"))
+                    else (
+                        det.descripcion
+                        or (det.producto.nombre if det.producto else "-")
+                    )
                 ),
                 unit_abbr=(
                     "srv"
@@ -376,9 +381,8 @@ def _create_invoice_record(
             (det.descripcion or "Servicio adicional")
             if is_service
             else (
-                det.producto.nombre
-                if det.producto
-                else (det.descripcion or f"Producto #{det.producto_id}")
+                det.descripcion
+                or (det.producto.nombre if det.producto else f"Producto #{det.producto_id}")
             )
         )
         db.add(
@@ -444,6 +448,84 @@ def get_sale(db: Session, sale_id: int) -> SaleOut:
     return _to_sale_out(orden)
 
 
+def list_pending_exits(
+    db: Session,
+    almacen_id: int | None = None,
+) -> list[PendingExitOut]:
+    """Lista salidas de Kardex disponibles (sin vincular a una orden de venta)."""
+    stmt = (
+        select(Kardex)
+        .join(Kardex.tipo_movimiento)
+        .where(
+            TipoMovimiento.codigo == "SALIDA",
+            Kardex.referencia_id.is_(None),
+        )
+        .order_by(Kardex.fecha_movimiento.desc(), Kardex.id.desc())
+    )
+    if almacen_id is not None:
+        stmt = stmt.where(Kardex.almacen_id == almacen_id)
+
+    rows = db.scalars(stmt).all()
+    result: list[PendingExitOut] = []
+    for row in rows:
+        prod = row.producto
+        unit = prod.unidad_medida if prod else None
+        result.append(
+            PendingExitOut(
+                id=row.id,
+                fecha=ensure_utc(row.fecha_movimiento),
+                product_id=row.producto_id,
+                product_sku=prod.sku if prod else "-",
+                product_name=prod.nombre if prod else "-",
+                unit_abbr=unit.abreviatura if unit else "u",
+                es_medida=is_area_unit(unit),
+                alto=float(row.alto) if row.alto is not None else None,
+                ancho=float(row.ancho) if row.ancho is not None else None,
+                area=float(row.area) if row.area is not None else None,
+                almacen_id=row.almacen_id,
+                almacen_nombre=row.almacen.nombre if row.almacen else "-",
+                quantity=float(row.cantidad or 0),
+                suggested_price=float(prod.precio_venta or 0) if prod else 0.0,
+                tax_pct=float(prod.impuesto_porcentaje or 0) if prod else 0.0,
+                notes=row.observaciones,
+            )
+        )
+    return result
+
+
+def list_invoices(
+    db: Session,
+    search: str | None = None,
+    estado: str | None = None,
+) -> list[InvoiceOut]:
+    """Lista todas las facturas emitidas ordenadas de más reciente a más antigua."""
+    stmt = select(EncabezadoFactura).order_by(
+        EncabezadoFactura.fecha_emision.desc(),
+        EncabezadoFactura.id.desc(),
+    )
+    if estado and estado != "Todas":
+        stmt = stmt.where(EncabezadoFactura.estado == estado.upper())
+
+    rows = db.scalars(stmt).all()
+    if search and search.strip():
+        needle = search.strip().lower()
+        filtered: list[EncabezadoFactura] = []
+        for row in rows:
+            num_ref = f"{row.serie}-{row.numero_factura}".lower()
+            orden_ref = row.orden_venta.numero_orden.lower() if row.orden_venta else ""
+            cust_name = row.cliente.nombre_completo.lower() if row.cliente else ""
+            if (
+                needle in num_ref
+                or needle in orden_ref
+                or needle in cust_name
+                or needle in row.metodo_pago.lower()
+            ):
+                filtered.append(row)
+        rows = filtered
+
+    return [_to_invoice_out(r) for r in rows]
+
+
 def get_invoice(db: Session, invoice_id: int) -> InvoiceOut:
     """Obtiene una factura emitida por su ID."""
     invoice = db.get(EncabezadoFactura, invoice_id)
@@ -463,13 +545,92 @@ def create_sale(db: Session, data: SaleCreate, user_id: int) -> SaleOut:
     if tipo_salida is None:
         raise ValidationBusinessError("Tipo de movimiento 'SALIDA' no configurado.")
 
-    seen_products: set[int] = set()
+    seen_kardex_ids: set[int] = set()
     prepared_lines: list[dict[str, object]] = []
     sum_subtotal = 0.0
     sum_discount = 0.0
     sum_taxes = 0.0
 
     for item in data.items:
+        if item.kardex_id is not None:
+            if item.kardex_id in seen_kardex_ids:
+                raise ValidationBusinessError(
+                    f"La salida #{item.kardex_id} ya fue agregada a esta venta."
+                )
+            seen_kardex_ids.add(item.kardex_id)
+
+            kardex_row = db.get(Kardex, item.kardex_id)
+            if kardex_row is None:
+                raise EntityNotFoundError(f"Salida #{item.kardex_id} no encontrada.")
+            tipo_code = kardex_row.tipo_movimiento.codigo if kardex_row.tipo_movimiento else ""
+            if tipo_code != "SALIDA":
+                raise ValidationBusinessError(
+                    f"El movimiento #{item.kardex_id} no corresponde a una salida."
+                )
+            if kardex_row.referencia_id is not None:
+                raise ValidationBusinessError(
+                    f"La salida #{item.kardex_id} ya está vinculada a otra venta."
+                )
+
+            product = kardex_row.producto
+            if product is None or not product.activo:
+                raise EntityNotFoundError("El producto de la salida seleccionada no está disponible.")
+
+            qty = float(kardex_row.cantidad or 0)
+            if qty <= 0:
+                raise ValidationBusinessError("La cantidad de la salida seleccionada debe ser mayor a cero.")
+
+            desc = (item.descripcion or "").strip()
+            if not desc:
+                if kardex_row.alto and kardex_row.ancho:
+                    desc = (
+                        f"{product.nombre} "
+                        f"({format_number(float(kardex_row.alto))}m × {format_number(float(kardex_row.ancho))}m)"
+                    )
+                else:
+                    desc = product.nombre
+
+            unit_price = (
+                float(item.precio_unitario)
+                if item.precio_unitario is not None
+                else float(product.precio_venta or 0.0)
+            )
+            tax_pct = (
+                float(item.impuesto_porcentaje)
+                if item.impuesto_porcentaje is not None
+                else float(product.impuesto_porcentaje or 0.0)
+            )
+            line_gross = round(qty * unit_price, 2)
+            line_disc = round(float(item.descuento or 0.0), 2)
+            if line_disc > line_gross:
+                raise ValidationBusinessError(
+                    f"El descuento de '{desc}' no puede exceder su importe (Q{format_currency(line_gross)})."
+                )
+
+            line_base = round(line_gross - line_disc, 2)
+            line_tax = round(line_base * (tax_pct / 100.0), 2)
+            sum_subtotal = round(sum_subtotal + line_base, 2)
+            sum_discount = round(sum_discount + line_disc, 2)
+            sum_taxes = round(sum_taxes + line_tax, 2)
+
+            prepared_lines.append(
+                {
+                    "tipo_item": "PRODUCTO",
+                    "product": product,
+                    "kardex_row": kardex_row,
+                    "descripcion": desc[:255],
+                    "qty": qty,
+                    "alto": kardex_row.alto,
+                    "ancho": kardex_row.ancho,
+                    "area": kardex_row.area,
+                    "unit_price": unit_price,
+                    "discount": line_disc,
+                    "tax_pct": tax_pct,
+                    "line_base": line_base,
+                }
+            )
+            continue
+
         if item.tipo_item == "SERVICIO":
             desc = (item.descripcion or "").strip()
             if not desc:
@@ -498,6 +659,7 @@ def create_sale(db: Session, data: SaleCreate, user_id: int) -> SaleOut:
                 {
                     "tipo_item": "SERVICIO",
                     "product": None,
+                    "kardex_row": None,
                     "descripcion": desc[:255],
                     "qty": qty,
                     "alto": None,
@@ -513,11 +675,6 @@ def create_sale(db: Session, data: SaleCreate, user_id: int) -> SaleOut:
 
         if item.product_id is None:
             raise ValidationBusinessError("Debes seleccionar un producto válido en cada línea.")
-        if item.product_id in seen_products:
-            raise ValidationBusinessError(
-                "No repitas el mismo producto en múltiples líneas de una sola venta; ajusta su cantidad o piezas."
-            )
-        seen_products.add(item.product_id)
 
         product = db.get(Producto, item.product_id)
         if product is None or not product.activo:
@@ -577,11 +734,19 @@ def create_sale(db: Session, data: SaleCreate, user_id: int) -> SaleOut:
         sum_discount = round(sum_discount + line_disc, 2)
         sum_taxes = round(sum_taxes + line_tax, 2)
 
+        prod_desc = product.nombre[:255]
+        if kardex_alto is not None and kardex_ancho is not None:
+            prod_desc = (
+                f"{product.nombre} "
+                f"({format_number(float(kardex_alto))}m × {format_number(float(kardex_ancho))}m)"
+            )[:255]
+
         prepared_lines.append(
             {
                 "tipo_item": "PRODUCTO",
                 "product": product,
-                "descripcion": product.nombre[:255],
+                "kardex_row": None,
+                "descripcion": prod_desc,
                 "qty": qty,
                 "alto": kardex_alto,
                 "ancho": kardex_ancho,
@@ -614,10 +779,13 @@ def create_sale(db: Session, data: SaleCreate, user_id: int) -> SaleOut:
             qty = float(line["qty"])
             tipo_item = str(line["tipo_item"])
             product = line["product"]
+            linked_kardex = line.get("kardex_row")
+
             db.add(
                 DetalleOrdenVenta(
                     orden_venta_id=orden.id,
                     producto_id=product.id if isinstance(product, Producto) else None,
+                    kardex_id=linked_kardex.id if isinstance(linked_kardex, Kardex) else None,
                     tipo_item=tipo_item,
                     descripcion=str(line["descripcion"]),
                     cantidad=Decimal(str(round(qty, 3))),
@@ -629,6 +797,13 @@ def create_sale(db: Session, data: SaleCreate, user_id: int) -> SaleOut:
             )
 
             if tipo_item == "SERVICIO" or not isinstance(product, Producto):
+                continue
+
+            if isinstance(linked_kardex, Kardex):
+                # Salida ya descontó stock al crearse; solo la vinculamos a esta orden
+                linked_kardex.referencia_tipo = "ORDEN_VENTA"
+                linked_kardex.referencia_id = orden.id
+                db.add(linked_kardex)
                 continue
 
             stock_row = db.scalar(
@@ -747,6 +922,13 @@ def cancel_sale(db: Session, sale_id: int, user_id: int) -> SaleOut:
 
     for det in orden.detalles:
         if det.producto_id is None or det.tipo_item == "SERVICIO":
+            continue
+        if det.kardex_id is not None:
+            linked = db.get(Kardex, det.kardex_id)
+            if linked is not None and linked.referencia_id == orden.id:
+                linked.referencia_tipo = "MANUAL"
+                linked.referencia_id = None
+                db.add(linked)
             continue
         orig = kardex_by_prod.get(det.producto_id)
         qty = float(det.cantidad or 0)

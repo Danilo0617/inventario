@@ -84,6 +84,10 @@ def ensure_schema_columns(target_engine: Engine) -> None:
                 conn.execute(
                     text("ALTER TABLE detalle_ordenes_venta ADD COLUMN descripcion VARCHAR(255)")
                 )
+            if "kardex_id" not in dov_cols:
+                conn.execute(
+                    text("ALTER TABLE detalle_ordenes_venta ADD COLUMN kardex_id BIGINT")
+                )
             if (
                 target_engine.dialect.name == "postgresql"
                 and "producto_id" in dov_cols
@@ -92,6 +96,16 @@ def ensure_schema_columns(target_engine: Engine) -> None:
                 conn.execute(
                     text("ALTER TABLE detalle_ordenes_venta ALTER COLUMN producto_id DROP NOT NULL")
                 )
+            if target_engine.dialect.name == "postgresql":
+                for uq in inspector.get_unique_constraints("detalle_ordenes_venta"):
+                    if set(uq.get("column_names") or []) == {"orden_venta_id", "producto_id"}:
+                        uq_name = uq.get("name")
+                        if uq_name:
+                            conn.execute(
+                                text(
+                                    f'ALTER TABLE detalle_ordenes_venta DROP CONSTRAINT IF EXISTS "{uq_name}"'
+                                )
+                            )
 
         if "detalle_facturas" in table_names:
             df_cols = {col["name"]: col for col in inspector.get_columns("detalle_facturas")}

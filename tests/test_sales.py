@@ -455,3 +455,147 @@ def test_sales_with_additional_services_api_and_web(
     assert inv_modal.status_code == 200
     assert "Corte y biselado a medida" in inv_modal.text
     assert "Servicio" in inv_modal.text
+
+
+def test_sales_import_pending_exits_and_invoices_module(
+    client: TestClient,
+    admin_headers: dict[str, str],
+) -> None:
+    p_m2_id, _p_und_id = _seed_product_with_stock(client, admin_headers)
+
+    # Registrar 2 salidas previas (cortes distintos del mismo producto en m²): stock 20.48 - 1.76 - 2.00 = 16.72
+    s1 = client.post(
+        "/api/v1/movements",
+        headers=admin_headers,
+        json={
+            "type": "Salida",
+            "product_id": p_m2_id,
+            "alto": 2.2,
+            "ancho": 0.8,
+            "warehouse": "Principal",
+            "notes": "Corte cocina",
+        },
+    )
+    assert s1.status_code == 201
+    s2 = client.post(
+        "/api/v1/movements",
+        headers=admin_headers,
+        json={
+            "type": "Salida",
+            "product_id": p_m2_id,
+            "alto": 2.0,
+            "ancho": 1.0,
+            "warehouse": "Principal",
+            "notes": "Corte baño",
+        },
+    )
+    assert s2.status_code == 201
+    exit1_id = s1.json()["id"]
+    exit2_id = s2.json()["id"]
+
+    stock_before_sale = client.get(
+        f"/api/v1/products/{p_m2_id}", headers=admin_headers
+    ).json()["stock_actual"]
+    assert round(stock_before_sale, 2) == 16.72
+
+    # 1. Ambas salidas aparecen como pendientes de venta
+    pending = client.get("/api/v1/sales/pending-exits", headers=admin_headers).json()
+    pending_ids = {row["id"] for row in pending}
+    assert {exit1_id, exit2_id}.issubset(pending_ids)
+
+    # 2. Crear orden de venta llamando ambas salidas (mismo producto en líneas separadas) + 1 servicio
+    sale_resp = client.post(
+        "/api/v1/sales",
+        headers=admin_headers,
+        json={
+            "items": [
+                {
+                    "tipo_item": "PRODUCTO",
+                    "kardex_id": exit1_id,
+                    "precio_unitario": 700.0,
+                    "impuesto_porcentaje": 12.0,
+                },
+                {
+                    "tipo_item": "PRODUCTO",
+                    "kardex_id": exit2_id,
+                    "precio_unitario": 700.0,
+                    "impuesto_porcentaje": 12.0,
+                },
+                {
+                    "tipo_item": "SERVICIO",
+                    "descripcion": "Instalación de cortes",
+                    "quantity": 1,
+                    "precio_unitario": 350.0,
+                    "impuesto_porcentaje": 12.0,
+                },
+            ],
+            "emitir_factura": True,
+            "serie": "F",
+            "metodo_pago": "TRANSFERENCIA",
+            "marcar_pagada": False,
+        },
+    )
+    assert sale_resp.status_code == 201
+    sale_data = sale_resp.json()
+    assert len(sale_data["detalles"]) == 3
+    assert sale_data["detalles"][0]["kardex_id"] == exit1_id
+    assert sale_data["detalles"][1]["kardex_id"] == exit2_id
+    assert "2.2m" in sale_data["detalles"][0]["product_name"]
+    assert sale_data["factura"] is not None
+    assert len(sale_data["factura"]["detalles"]) == 3
+
+    # Stock NO se descuenta dos veces (se mantiene en 16.72 m²)
+    stock_after_sale = client.get(
+        f"/api/v1/products/{p_m2_id}", headers=admin_headers
+    ).json()["stock_actual"]
+    assert round(stock_after_sale, 2) == 16.72
+
+    # Ya no aparecen en salidas pendientes y no pueden volver a vincularse
+    pending_after = client.get("/api/v1/sales/pending-exits", headers=admin_headers).json()
+    assert exit1_id not in {row["id"] for row in pending_after}
+    assert exit2_id not in {row["id"] for row in pending_after}
+
+    dup_exit_sale = client.post(
+        "/api/v1/sales",
+        headers=admin_headers,
+        json={"items": [{"tipo_item": "PRODUCTO", "kardex_id": exit1_id, "precio_unitario": 700.0}]},
+    )
+    assert dup_exit_sale.status_code == 422
+
+    # 3. Módulo de Facturas (API + Web) y PDF
+    invoices_api = client.get("/api/v1/sales/invoices", headers=admin_headers)
+    assert invoices_api.status_code == 200
+    assert any(inv["numero_factura"] == "000001" and inv["serie"] == "F" for inv in invoices_api.json())
+
+    client.post(
+        "/login",
+        data={"email": "admin@daymstock.com", "password": "123456"},
+        follow_redirects=False,
+    )
+    inv_page = client.get("/sales/invoices")
+    assert inv_page.status_code == 200
+    assert "Facturas Emitidas" in inv_page.text
+    assert "F-000001" in inv_page.text
+
+    pay_from_table = client.post(f"/sales/invoices/{sale_data['factura']['id']}/pay?from_table=1")
+    assert pay_from_table.status_code == 200
+    assert "PAGADA" in pay_from_table.text
+
+    # El historial muestra insignia 'En Venta' para la salida vinculada
+    search_table = client.get("/search/table?movement_type=Salida")
+    assert search_table.status_code == 200
+    assert "En Venta" in search_table.text
+
+    # 4. Anular la venta desvincula las salidas sin inflar stock
+    cancel_resp = client.post(
+        f"/api/v1/sales/{sale_data['id']}/cancel",
+        headers=admin_headers,
+    )
+    assert cancel_resp.status_code == 200
+    stock_after_cancel = client.get(
+        f"/api/v1/products/{p_m2_id}", headers=admin_headers
+    ).json()["stock_actual"]
+    assert round(stock_after_cancel, 2) == 16.72
+
+    pending_restored = client.get("/api/v1/sales/pending-exits", headers=admin_headers).json()
+    assert {exit1_id, exit2_id}.issubset({row["id"] for row in pending_restored})

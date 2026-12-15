@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Facturas - DaymStock{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div>
+      <h2 class="text-2xl md:text-3xl font-bold text-gray-800">Facturas Emitidas</h2>
+      <p class="text-sm text-gray-500 mt-1">
+        Consulta comprobantes, descarga copias en PDF y actualiza el estado de pago.
+      </p>
+    </div>
+
+    <a
+      href="/sales"
+      class="w-full sm:w-auto justify-center bg-[#001f3f] hover:bg-blue-900 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium shadow-sm transition-colors"
+    >
+      <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+      <span>Ir a Órdenes de Venta</span>
+    </a>
+  </div>
+
+  <div id="invoices-table-container">
+    {% include "partials/invoices_table.html" %}
+  </div>
+</div>
+{% endblock %}

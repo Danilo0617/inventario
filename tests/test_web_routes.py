@@ -20,6 +20,9 @@ def test_web_login_and_pages_navigation(client: TestClient) -> None:
     assert home_resp.status_code == 200
     assert "Bienvenido" in home_resp.text
     assert 'id="mobile-bottom-nav"' in home_resp.text
+    assert 'id="sidebar-ventas-submenu"' in home_resp.text
+    assert 'href="/sales"' in home_resp.text
+    assert 'href="/sales/invoices"' in home_resp.text
     assert 'href="/catalog"' in home_resp.text
     assert 'href="/dashboard"' not in home_resp.text
     assert "Dashboard" not in home_resp.text
@@ -30,7 +33,7 @@ def test_web_login_and_pages_navigation(client: TestClient) -> None:
 
     assert client.get("/dashboard").status_code == 404
 
-    for route in ["/catalog", "/sales", "/movements", "/search", "/reports", "/admin"]:
+    for route in ["/catalog", "/sales", "/sales/invoices", "/movements", "/search", "/reports", "/admin"]:
         page_resp = client.get(route)
         assert page_resp.status_code == 200, f"Falló ruta {route}"
         assert "data-datatable" in page_resp.text, f"Falta data-datatable en {route}"

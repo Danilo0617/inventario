@@ -9,6 +9,7 @@ from app.schemas.sale import (
     CustomerOut,
     InvoiceCreate,
     InvoiceOut,
+    PendingExitOut,
     SaleCreate,
     SaleOut,
 )
@@ -23,6 +24,8 @@ from app.services.sales_service import (
     get_invoice,
     get_sale,
     list_customers,
+    list_invoices,
+    list_pending_exits,
     list_sales,
     mark_invoice_paid,
 )
@@ -52,6 +55,27 @@ def post_customer_api(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from exc
+
+
+@router.get("/pending-exits", response_model=list[PendingExitOut])
+def get_pending_exits_api(
+    almacen_id: int | None = Query(default=None),
+    _current_user: Usuario = Depends(get_current_user_api),
+    db: Session = Depends(get_db),
+) -> list[PendingExitOut]:
+    """Lista las salidas en Kardex pendientes de vincular a una venta."""
+    return list_pending_exits(db, almacen_id=almacen_id)
+
+
+@router.get("/invoices", response_model=list[InvoiceOut])
+def get_invoices_api(
+    search: str | None = Query(default=None),
+    estado: str | None = Query(default=None),
+    _current_user: Usuario = Depends(get_current_user_api),
+    db: Session = Depends(get_db),
+) -> list[InvoiceOut]:
+    """Lista todas las facturas emitidas."""
+    return list_invoices(db, search=search, estado=estado)
 
 
 @router.get("/invoices/{invoice_id}", response_model=InvoiceOut)
