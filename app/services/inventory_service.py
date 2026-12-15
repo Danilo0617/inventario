@@ -204,6 +204,8 @@ def _to_movement_out(kardex: Kardex) -> MovementOut:
         total_cost=float(kardex.costo_total or 0),
         stock_before=float(kardex.stock_anterior or 0),
         stock_after=float(kardex.stock_posterior or 0),
+        referencia_tipo=kardex.referencia_tipo,
+        referencia_id=kardex.referencia_id,
         notes=kardex.observaciones,
         created_at=ensure_utc(kardex.creado_en),
     )

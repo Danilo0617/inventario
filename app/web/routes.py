@@ -64,6 +64,8 @@ from app.services.sales_service import (
     get_invoice,
     get_sale,
     list_customers,
+    list_invoices,
+    list_pending_exits,
     list_sales,
     mark_invoice_paid,
 )
@@ -674,7 +676,7 @@ def sales_page(
     current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Vista del módulo de Ventas y Facturación."""
+    """Vista del módulo de Órdenes de Venta."""
     return templates.TemplateResponse(
         request=request,
         name="sales.html",
@@ -685,7 +687,61 @@ def sales_page(
             "customers": list_customers(db),
             "products": list_products(db),
             "almacenes": list_almacenes(db),
+            "pending_exits": list_pending_exits(db),
             "selected_customer_id": None,
+            "error_message": None,
+            "success_message": None,
+        },
+    )
+
+
+@router.get("/sales/pending-exits", response_class=HTMLResponse)
+def sales_pending_exits_partial(
+    request: Request,
+    _current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Parcial HTMX con salidas disponibles para vincular a una venta."""
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/sales_pending_exits_picker.html",
+        context={"pending_exits": list_pending_exits(db)},
+    )
+
+
+@router.get("/sales/invoices", response_class=HTMLResponse)
+def sales_invoices_page(
+    request: Request,
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Vista dedicada del módulo de Facturas Emitidas."""
+    return templates.TemplateResponse(
+        request=request,
+        name="invoices.html",
+        context={
+            "current_user": current_user,
+            "active_page": "invoices",
+            "invoices": list_invoices(db),
+            "error_message": None,
+            "success_message": None,
+        },
+    )
+
+
+@router.get("/sales/invoices/table", response_class=HTMLResponse)
+def sales_invoices_table_partial(
+    request: Request,
+    current_user: Usuario = Depends(get_current_user_web),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Parcial HTMX con la tabla actualizada de facturas."""
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/invoices_table.html",
+        context={
+            "current_user": current_user,
+            "invoices": list_invoices(db),
             "error_message": None,
             "success_message": None,
         },
@@ -863,19 +919,37 @@ def sales_invoice_detail_modal(
 def sales_invoice_mark_paid_web(
     request: Request,
     invoice_id: int,
+    from_table: int = Query(default=0),
     current_user: Usuario = Depends(get_current_user_web),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Marca una factura como pagada desde el modal."""
+    """Marca una factura como pagada desde el modal o desde la tabla de facturas."""
     if current_user.role not in OPERATOR_ROLES:
         return _render_forbidden(request, current_user)
 
+    error_msg: str | None = None
+    success_msg: str | None = None
     try:
         invoice = mark_invoice_paid(db, invoice_id)
+        success_msg = f"Factura {invoice.serie}-{invoice.numero_factura} marcada como pagada."
     except (EntityNotFoundError, SaleConflictError) as exc:
-        return HTMLResponse(
-            f'<div class="p-4 text-sm text-red-600">{html.escape(str(exc))}</div>',
-            status_code=status.HTTP_400_BAD_REQUEST,
+        error_msg = str(exc)
+        if not from_table:
+            return HTMLResponse(
+                f'<div class="p-4 text-sm text-red-600">{html.escape(str(exc))}</div>',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+    if from_table:
+        return templates.TemplateResponse(
+            request=request,
+            name="partials/invoices_table.html",
+            context={
+                "current_user": current_user,
+                "invoices": list_invoices(db),
+                "error_message": error_msg,
+                "success_message": success_msg,
+            },
         )
     return templates.TemplateResponse(
         request=request,

@@ -65,6 +65,17 @@
       toggleSidebar(forceState);
     }
 
+    function toggleSidebarSubmenu(menuId, chevronId) {
+      const menu = document.getElementById(menuId);
+      const chevron = document.getElementById(chevronId);
+      if (!menu) return;
+      const isHidden = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !isHidden);
+      if (chevron) {
+        chevron.classList.toggle('rotate-180', isHidden);
+      }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
       const sidebarLinks = document.querySelectorAll('#app-sidebar nav a[href]');
       sidebarLinks.forEach((link) => {

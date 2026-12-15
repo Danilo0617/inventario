@@ -3,221 +3,231 @@
 
 {% block content %}
 {% set can_write = current_user.role in ["Admon", "Encargado", "Empleado"] %}
-{% set active_sales = sales | rejectattr("estado", "equalto", "CANCELADA") | list %}
-{% set invoiced_sales = active_sales | selectattr("factura") | list %}
-{% set pending_sales = active_sales | rejectattr("factura") | list %}
-{% set total_sold = active_sales | sum(attribute="total") %}
 
 <div class="space-y-6">
+  <!-- Encabezado limpio (2 acciones principales) -->
   <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
     <div>
-      <h2 class="text-2xl md:text-3xl font-bold text-gray-800">Ventas y Facturación</h2>
+      <h2 class="text-2xl md:text-3xl font-bold text-gray-800">Órdenes de Venta</h2>
       <p class="text-sm text-gray-500 mt-1">
-        Registra ventas descontando inventario automáticamente y emite facturas en el acto o posteriormente.
+        Crea una orden de venta en 3 pasos sencillos.
       </p>
     </div>
 
-    {% if can_write %}
     <div class="flex flex-wrap gap-2 w-full sm:w-auto">
-      <button
-        type="button"
-        onclick="toggleCustomerForm()"
-        class="flex-1 sm:flex-none justify-center bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium shadow-sm transition-colors"
+      <a
+        href="/sales/invoices"
+        class="flex-1 sm:flex-none justify-center bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 px-4 py-2.5 rounded-lg flex items-center gap-2 text-sm font-medium shadow-sm transition-colors"
       >
-        <i data-lucide="user-plus" class="w-4 h-4 text-blue-600"></i>
-        <span>Nuevo Cliente</span>
-      </button>
+        <i data-lucide="receipt" class="w-4 h-4"></i>
+        <span>Facturas</span>
+      </a>
+      {% if can_write %}
       <button
         type="button"
+        id="btn-toggle-sale-form"
         onclick="toggleSaleForm()"
-        class="flex-1 sm:flex-none justify-center bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium shadow-sm transition-colors"
+        class="flex-1 sm:flex-none justify-center bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg flex items-center gap-2 text-sm font-semibold shadow-sm transition-colors"
       >
         <i data-lucide="plus" class="w-4 h-4"></i>
         <span>Nueva Venta</span>
       </button>
-    </div>
-    {% endif %}
-  </div>
-
-  <!-- Resumen rápido de ventas -->
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-    <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-      <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Ventas activas</p>
-      <p class="mt-1 text-2xl font-bold text-gray-900">{{ active_sales|length }}</p>
-    </div>
-    <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-      <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Facturadas</p>
-      <p class="mt-1 text-2xl font-bold text-indigo-700">{{ invoiced_sales|length }}</p>
-    </div>
-    <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-      <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Pendientes de facturar</p>
-      <p class="mt-1 text-2xl font-bold text-amber-600">{{ pending_sales|length }}</p>
-    </div>
-    <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-      <p class="text-xs font-medium uppercase tracking-wider text-gray-500">Total vendido</p>
-      <p class="mt-1 text-2xl font-bold text-emerald-700">Q{{ format_currency(total_sold) }}</p>
+      {% endif %}
     </div>
   </div>
 
   {% if can_write %}
-  <!-- Formulario Nuevo Cliente -->
-  <div id="customer-form-container" class="hidden bg-white p-5 rounded-xl shadow-md border border-gray-200">
-    <div class="flex justify-between items-center mb-4 border-b pb-3">
-      <h3 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
-        <i data-lucide="user-plus" class="w-5 h-5 text-blue-600"></i>
-        Registrar Nuevo Cliente
-      </h3>
-      <button
-        type="button"
-        onclick="toggleCustomerForm(false)"
-        class="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100"
-      >
-        <i data-lucide="x" class="w-5 h-5"></i>
-      </button>
-    </div>
-
-    <form
-      id="customer-create-form"
-      hx-post="/sales/customers"
-      hx-target="#sale-cliente-wrapper"
-      hx-swap="innerHTML"
-      hx-on::after-request="if(event.detail.successful && !event.detail.xhr.responseText.includes('text-red-600')) { this.reset(); onCustomerPersonTypeChange('NATURAL'); toggleCustomerForm(false); toggleSaleForm(true); }"
-      class="grid grid-cols-1 md:grid-cols-3 gap-4"
-    >
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Tipo de Persona</label>
-        <select
-          name="tipo_persona"
-          id="cust-tipo-persona"
-          onchange="onCustomerPersonTypeChange(this.value)"
-          class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white"
-        >
-          <option value="NATURAL">Natural (Individual)</option>
-          <option value="JURIDICA">Jurídica (Empresa)</option>
-        </select>
-      </div>
-
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Tipo Documento</label>
-        <select
-          name="tipo_documento"
-          class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white"
-        >
-          <option value="NIT">NIT</option>
-          <option value="DPI">DPI</option>
-          <option value="PASAPORTE">Pasaporte</option>
-        </select>
-      </div>
-
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Número de Documento / NIT</label>
-        <input
-          type="text"
-          name="numero_documento"
-          required
-          placeholder="Ej: 1234567-8"
-          class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-        />
-      </div>
-
-      <div id="cust-nombres-wrap">
-        <label class="block text-sm font-medium text-gray-700 mb-1">Nombres</label>
-        <input
-          type="text"
-          name="nombres"
-          id="cust-nombres"
-          placeholder="Nombres del cliente"
-          class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-        />
-      </div>
-
-      <div id="cust-apellidos-wrap">
-        <label class="block text-sm font-medium text-gray-700 mb-1">Apellidos</label>
-        <input
-          type="text"
-          name="apellidos"
-          id="cust-apellidos"
-          placeholder="Apellidos del cliente"
-          class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-        />
-      </div>
-
-      <div id="cust-razon-wrap" class="hidden md:col-span-2">
-        <label class="block text-sm font-medium text-gray-700 mb-1">Razón Social</label>
-        <input
-          type="text"
-          name="razon_social"
-          id="cust-razon-social"
-          placeholder="Nombre comercial o razón social"
-          class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-        />
-      </div>
-
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Teléfono</label>
-        <input
-          type="text"
-          name="telefono"
-          placeholder="Opcional"
-          class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-        />
-      </div>
-
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Correo Electrónico</label>
-        <input
-          type="email"
-          name="email"
-          placeholder="Opcional"
-          class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-        />
-      </div>
-
-      <div class="md:col-span-2">
-        <label class="block text-sm font-medium text-gray-700 mb-1">Dirección</label>
-        <input
-          type="text"
-          name="direccion"
-          placeholder="Ciudad / Dirección de entrega o facturación"
-          class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-        />
-      </div>
-
-      <div class="md:col-span-3 flex justify-end gap-2 pt-2">
+  <!-- Modal Rápido de Nuevo Cliente -->
+  <div
+    id="customer-modal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[1px]"
+    onclick="if (event.target === this) toggleCustomerModal(false);"
+  >
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-gray-200 overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-slate-50/70">
+        <h3 class="text-base font-bold text-gray-800 flex items-center gap-2">
+          <i data-lucide="user-plus" class="w-5 h-5 text-blue-600"></i>
+          Nuevo Cliente Rápido
+        </h3>
         <button
           type="button"
-          onclick="toggleCustomerForm(false)"
-          class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg text-sm font-medium"
+          onclick="toggleCustomerModal(false)"
+          class="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-200/60"
+          aria-label="Cerrar"
         >
-          Cancelar
-        </button>
-        <button
-          type="submit"
-          class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center gap-2"
-        >
-          <i data-lucide="save" class="w-4 h-4"></i> Guardar Cliente
+          <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-    </form>
+
+      <form
+        id="customer-create-form"
+        hx-post="/sales/customers"
+        hx-target="#sale-cliente-wrapper"
+        hx-swap="innerHTML"
+        hx-on::after-request="if(event.detail.successful && !event.detail.xhr.responseText.includes('text-red-600')) { this.reset(); setCustomerPersonType('NATURAL'); toggleCustomerModal(false); toggleSaleForm(true); }"
+        class="p-5 space-y-4"
+      >
+        <input type="hidden" name="tipo_persona" id="cust-tipo-persona" value="NATURAL" />
+
+        <!-- Selector 2 pills Persona / Empresa -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">Tipo</label>
+          <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+            <button
+              type="button"
+              id="cust-pill-natural"
+              onclick="setCustomerPersonType('NATURAL')"
+              class="py-2 px-3 rounded-lg text-xs font-semibold bg-white text-blue-700 shadow-sm transition-all"
+            >
+              Persona
+            </button>
+            <button
+              type="button"
+              id="cust-pill-juridica"
+              onclick="setCustomerPersonType('JURIDICA')"
+              class="py-2 px-3 rounded-lg text-xs font-semibold text-gray-600 hover:text-gray-900 transition-all"
+            >
+              Empresa
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-700 mb-1">Tipo Doc.</label>
+            <select
+              name="tipo_documento"
+              class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white"
+            >
+              <option value="NIT">NIT</option>
+              <option value="DPI">DPI</option>
+              <option value="PASAPORTE">Pasaporte</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-gray-700 mb-1">NIT / DPI *</label>
+            <input
+              type="text"
+              name="numero_documento"
+              required
+              placeholder="Ej: 1234567-8"
+              class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
+        <div id="cust-natural-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-700 mb-1">Nombres *</label>
+            <input
+              type="text"
+              name="nombres"
+              id="cust-nombres"
+              placeholder="Nombres"
+              class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-700 mb-1">Apellidos</label>
+            <input
+              type="text"
+              name="apellidos"
+              id="cust-apellidos"
+              placeholder="Apellidos"
+              class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
+        <div id="cust-razon-wrap" class="hidden">
+          <label class="block text-xs font-medium text-gray-700 mb-1">Razón Social *</label>
+          <input
+            type="text"
+            name="razon_social"
+            id="cust-razon-social"
+            placeholder="Nombre comercial o empresa"
+            class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
+        <details class="border border-gray-200 rounded-xl px-3.5 py-2.5 bg-slate-50/50">
+          <summary class="text-xs font-medium text-gray-600 cursor-pointer select-none">
+            Datos opcionales (teléfono, correo, dirección)
+          </summary>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+            <div>
+              <label class="block text-xs text-gray-600 mb-1">Teléfono</label>
+              <input
+                type="text"
+                name="telefono"
+                placeholder="Opcional"
+                class="w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div>
+              <label class="block text-xs text-gray-600 mb-1">Correo</label>
+              <input
+                type="email"
+                name="email"
+                placeholder="Opcional"
+                class="w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-gray-600 mb-1">Dirección</label>
+              <input
+                type="text"
+                name="direccion"
+                placeholder="Dirección de entrega o facturación"
+                class="w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+        </details>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
+          <button
+            type="button"
+            onclick="toggleCustomerModal(false)"
+            class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg text-sm font-medium"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-semibold shadow-sm flex items-center gap-2"
+          >
+            <i data-lucide="check" class="w-4 h-4"></i>
+            <span>Guardar Cliente</span>
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
 
-  <!-- Formulario Nueva Venta -->
-  <div id="sale-form-container" class="hidden bg-white p-5 md:p-6 rounded-xl shadow-lg border border-gray-200">
-    <div class="flex justify-between items-center mb-4 border-b pb-3">
-      <h3 class="text-lg md:text-xl font-semibold text-gray-800 flex items-center gap-2">
-        <i data-lucide="shopping-cart" class="w-5 h-5 text-blue-600"></i>
-        Registrar Nueva Venta
-      </h3>
+  <!-- Constructor Guiado de Venta (Estilo POS 2 Columnas) -->
+  <div id="sale-form-container" class="hidden bg-white p-4 sm:p-6 rounded-2xl shadow-lg border border-gray-200">
+    <div class="flex justify-between items-center mb-5 pb-3 border-b border-gray-100">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+          <i data-lucide="shopping-cart" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-lg font-bold text-gray-800 leading-tight">Registrar Nueva Venta</h3>
+          <p class="text-xs text-gray-500">Elige el cliente, agrega lo que vendes y confirma el cobro.</p>
+        </div>
+      </div>
       <button
         type="button"
         onclick="toggleSaleForm(false)"
-        class="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100"
+        class="text-gray-400 hover:text-gray-600 p-1.5 rounded-full hover:bg-gray-100 transition-colors"
+        title="Cerrar formulario"
       >
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
     </div>
 
-    <div id="sale-form-error" class="hidden mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 rounded-lg text-sm"></div>
+    <div id="sale-form-error" class="hidden mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm font-medium"></div>
 
     <form
       id="sale-create-form"
@@ -225,375 +235,695 @@
       hx-target="#sales-table-container"
       hx-swap="innerHTML"
       hx-on::after-request="if(event.detail.successful && !event.detail.xhr.responseText.includes('bg-red-50')) { resetSaleForm(); toggleSaleForm(false); }"
-      class="space-y-5"
     >
       <input type="hidden" name="items_json" id="sale-items-json" value="[]" />
+      <input type="hidden" id="sale-global-tax" value="0" />
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div id="sale-cliente-wrapper">
-          {% include "partials/sales_customer_options.html" %}
-        </div>
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <!-- Columna Izquierda: Paso 1 + Paso 2 + Carrito -->
+        <div class="xl:col-span-8 space-y-5">
+          <!-- Paso 1 · Cliente y Almacén -->
+          <div class="bg-slate-50/70 border border-slate-200 rounded-xl p-4">
+            <div class="flex items-center gap-2 mb-3">
+              <span class="w-5 h-5 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">1</span>
+              <span class="text-xs font-bold uppercase tracking-wider text-gray-600">Cliente y Almacén</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+              <div id="sale-cliente-wrapper" class="md:col-span-8">
+                {% include "partials/sales_customer_options.html" %}
+              </div>
+              <div class="md:col-span-4">
+                <label for="sale-almacen-id" class="block text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1.5">
+                  Almacén
+                </label>
+                <select
+                  id="sale-almacen-id"
+                  name="almacen_id"
+                  required
+                  class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white font-medium text-gray-800"
+                >
+                  {% for alm in almacenes %}
+                  <option value="{{ alm.id }}" {{ 'selected' if alm.extra == 'principal' else '' }}>
+                    {{ alm.nombre }}
+                  </option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+          </div>
 
-        <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Almacén de Despacho</label>
-          <select
-            id="sale-almacen-id"
-            name="almacen_id"
-            required
-            class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white"
-          >
-            {% for alm in almacenes %}
-            <option value="{{ alm.id }}" {{ 'selected' if alm.extra == 'principal' else '' }}>
-              {{ alm.nombre }}
-            </option>
-            {% endfor %}
-          </select>
-        </div>
+          <!-- Paso 2 · ¿Qué vas a agregar? -->
+          <div class="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-xs">
+            <div class="px-4 pt-3.5 pb-2 flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">2</span>
+              <span class="text-xs font-bold uppercase tracking-wider text-gray-600">¿Qué vas a agregar?</span>
+            </div>
 
-        <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Observaciones</label>
-          <input
-            type="text"
-            id="sale-observaciones"
-            name="observaciones"
-            placeholder="Proyecto, referencia o notas..."
-            class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-      </div>
+            <!-- Tabs grandes -->
+            <div class="grid grid-cols-3 gap-1.5 p-1.5 mx-4 mb-3 bg-slate-100 rounded-xl">
+              <button
+                type="button"
+                data-sale-tab="producto"
+                onclick="switchSaleTab('producto')"
+                class="sale-tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 bg-white text-blue-700 shadow-sm transition-all"
+              >
+                <i data-lucide="package" class="w-4 h-4"></i>
+                <span>Producto</span>
+              </button>
+              <button
+                type="button"
+                data-sale-tab="salidas"
+                onclick="switchSaleTab('salidas')"
+                class="sale-tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 text-gray-600 hover:text-gray-900 transition-all"
+              >
+                <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                <span>Salidas</span>
+                <span
+                  id="pending-exits-count"
+                  class="px-1.5 py-0.5 rounded-full text-[11px] font-bold {{ 'bg-purple-600 text-white' if pending_exits else 'bg-gray-200 text-gray-700' }}"
+                >
+                  {{ pending_exits|length }}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-sale-tab="servicio"
+                onclick="switchSaleTab('servicio')"
+                class="sale-tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 text-gray-600 hover:text-gray-900 transition-all"
+              >
+                <i data-lucide="wrench" class="w-4 h-4"></i>
+                <span>Servicio</span>
+              </button>
+            </div>
 
-      <!-- Líneas de Productos y Servicios -->
-      <div class="border border-gray-200 rounded-xl overflow-hidden">
-        <div class="bg-gray-50 px-4 py-2.5 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
-          <span class="text-sm font-semibold text-gray-700">Detalle de Productos y Servicios</span>
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onclick="addSaleItemRow()"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition-colors"
-            >
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Agregar Producto
-            </button>
-            <button
-              type="button"
-              onclick="addSaleServiceRow()"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition-colors"
-            >
-              <i data-lucide="wrench" class="w-3.5 h-3.5"></i> Agregar Servicio
-            </button>
+            <!-- Tab 1: Producto -->
+            <div id="sale-tab-producto" class="px-4 pb-4 space-y-3.5">
+              <div>
+                <label for="composer-product-select" class="block text-xs font-medium text-gray-600 mb-1">
+                  Elige un producto del catálogo
+                </label>
+                <select
+                  id="composer-product-select"
+                  onchange="onComposerProductChange(this)"
+                  class="w-full p-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 text-gray-800"
+                >
+                  <option value="">Seleccionar producto...</option>
+                  {% for p in products %}
+                  <option
+                    value="{{ p.id }}"
+                    data-sku="{{ p.sku }}"
+                    data-name="{{ p.nombre }}"
+                    data-unit="{{ p.unidad_abreviatura }}"
+                    data-es-medida="{{ 'true' if p.es_medida else 'false' }}"
+                    data-alto="{{ p.alto or '' }}"
+                    data-ancho="{{ p.ancho or '' }}"
+                    data-price="{{ p.precio_venta or 0 }}"
+                    data-cost="{{ p.costo_unitario or 0 }}"
+                    data-stock="{{ format_number(p.stock_actual) }}"
+                  >
+                    {{ p.nombre }} ({{ p.sku }}) — Disp: {{ format_number(p.stock_actual) }} {{ p.unidad_abreviatura }}
+                  </option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <!-- Medidas m² opcionales -->
+              <div id="composer-measures-box" class="hidden bg-blue-50/60 border border-blue-200 rounded-xl p-3">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-semibold text-blue-900">Medidas de corte / plancha</span>
+                  <span id="composer-area-badge" class="px-2 py-0.5 rounded-md bg-blue-600 text-white text-xs font-bold">
+                    0.00 m²
+                  </span>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label class="block text-[11px] font-medium text-gray-600 mb-1">Alto (m)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      id="composer-alto"
+                      oninput="recalcComposerMeasures()"
+                      class="w-full p-2 text-sm border border-blue-200 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-medium text-gray-600 mb-1">Ancho (m)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      id="composer-ancho"
+                      oninput="recalcComposerMeasures()"
+                      class="w-full p-2 text-sm border border-blue-200 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-medium text-gray-600 mb-1">Piezas</label>
+                    <input
+                      type="number"
+                      step="1"
+                      min="1"
+                      value="1"
+                      id="composer-piezas"
+                      oninput="recalcComposerMeasures()"
+                      class="w-full p-2 text-sm border border-blue-200 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div class="sm:col-span-4">
+                  <label for="composer-qty" class="block text-xs font-medium text-gray-600 mb-1">
+                    Cantidad <span id="composer-unit-badge" class="text-gray-400 font-normal"></span>
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0.001"
+                    value="1"
+                    id="composer-qty"
+                    class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div class="sm:col-span-5">
+                  <div class="flex items-center justify-between gap-1 mb-1">
+                    <label for="composer-price" class="block text-xs font-medium text-gray-600">
+                      Precio unitario (Q)
+                    </label>
+                    <span id="composer-cost-hint" class="hidden text-[11px] font-medium text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded"></span>
+                  </div>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    id="composer-price"
+                    placeholder="Ej: 650.00"
+                    class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div class="sm:col-span-3">
+                  <button
+                    type="button"
+                    onclick="addProductFromComposer()"
+                    class="w-full justify-center bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold shadow-xs flex items-center gap-1.5 transition-colors"
+                  >
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Agregar</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 2: Salidas ya registradas -->
+            <div id="sale-tab-salidas" class="hidden px-4 pb-4">
+              <div id="pending-exits-picker">
+                {% include "partials/sales_pending_exits_picker.html" %}
+              </div>
+            </div>
+
+            <!-- Tab 3: Servicio -->
+            <div id="sale-tab-servicio" class="hidden px-4 pb-4 space-y-3.5">
+              <datalist id="service-suggestions">
+                <option value="Instalación de mármol / cuarzo"></option>
+                <option value="Corte y biselado a medida"></option>
+                <option value="Pulido y sellado"></option>
+                <option value="Perforación para lavamanos / grifería"></option>
+                <option value="Flete y entrega a domicilio"></option>
+                <option value="Instalación de piezas de baño"></option>
+                <option value="Medición en obra"></option>
+              </datalist>
+
+              <div>
+                <span class="block text-xs font-medium text-gray-500 mb-1.5">Servicios frecuentes:</span>
+                <div class="flex flex-wrap gap-1.5">
+                  {% for srv_chip in ["Instalación de mármol / cuarzo", "Corte y biselado a medida", "Flete y entrega a domicilio", "Pulido y sellado", "Medición en obra"] %}
+                  <button
+                    type="button"
+                    onclick="selectQuickService('{{ srv_chip }}')"
+                    class="px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors"
+                  >
+                    + {{ srv_chip }}
+                  </button>
+                  {% endfor %}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div class="sm:col-span-6">
+                  <label for="composer-service-desc" class="block text-xs font-medium text-gray-600 mb-1">
+                    Descripción del servicio
+                  </label>
+                  <input
+                    type="text"
+                    id="composer-service-desc"
+                    list="service-suggestions"
+                    placeholder="Ej: Instalación, corte, flete..."
+                    class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div class="sm:col-span-2">
+                  <label for="composer-service-qty" class="block text-xs font-medium text-gray-600 mb-1">
+                    Cant.
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0.001"
+                    value="1"
+                    id="composer-service-qty"
+                    class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div class="sm:col-span-4">
+                  <label for="composer-service-price" class="block text-xs font-medium text-gray-600 mb-1">
+                    Precio (Q)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    id="composer-service-price"
+                    placeholder="Ej: 350.00"
+                    class="w-full p-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div class="sm:col-span-12 flex justify-end">
+                  <button
+                    type="button"
+                    onclick="addServiceFromComposer()"
+                    class="w-full sm:w-auto justify-center bg-amber-600 hover:bg-amber-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-xs flex items-center gap-1.5 transition-colors"
+                  >
+                    <i data-lucide="wrench" class="w-4 h-4"></i>
+                    <span>Agregar Servicio</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Lista / Carrito de la venta -->
+          <div id="sale-cart-card" class="border border-gray-200 rounded-xl overflow-hidden bg-white">
+            <div class="bg-slate-50 px-4 py-2.5 border-b border-gray-200 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-semibold text-gray-800">Ítems en esta venta</span>
+                <span id="sale-items-count" class="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">0</span>
+              </div>
+              <button
+                type="button"
+                id="btn-clear-sale-cart"
+                onclick="clearSaleCart()"
+                class="hidden text-xs font-medium text-red-600 hover:text-red-800 hover:underline"
+              >
+                Vaciar lista
+              </button>
+            </div>
+
+            <div id="sale-items-empty" class="p-6 text-center text-sm text-gray-400">
+              Aún no agregas productos, salidas o servicios. Selecciona uno arriba y pulsa <strong class="text-gray-600">+ Agregar</strong>.
+            </div>
+
+            <div id="sale-items-list" class="divide-y divide-gray-100"></div>
           </div>
         </div>
 
-        <datalist id="service-suggestions">
-          <option value="Instalación de mármol / cuarzo"></option>
-          <option value="Corte y biselado a medida"></option>
-          <option value="Pulido y sellado"></option>
-          <option value="Perforación para lavamanos / grifería"></option>
-          <option value="Flete y entrega a domicilio"></option>
-          <option value="Instalación de piezas de baño"></option>
-          <option value="Medición en obra"></option>
-        </datalist>
+        <!-- Columna Derecha: Paso 3 · Resumen y Cobro -->
+        <div class="xl:col-span-4 xl:sticky xl:top-20">
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-[#001f3f] text-white text-[11px] font-bold flex items-center justify-center">3</span>
+              <span class="text-xs font-bold uppercase tracking-wider text-gray-700">Resumen y Cobro</span>
+            </div>
 
-        <div id="sale-items-list" class="divide-y divide-gray-200 p-3 space-y-3 bg-white"></div>
-      </div>
-
-      <!-- Opciones de Facturación y Totales -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-        <div class="lg:col-span-2 bg-indigo-50/50 border border-indigo-200 rounded-xl p-4 space-y-3">
-          <label class="flex items-center gap-2.5 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              id="sale-emitir-factura"
-              name="emitir_factura"
-              value="true"
-              onchange="toggleInvoiceFields()"
-              class="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-            />
-            <span class="text-sm font-semibold text-indigo-950 flex items-center gap-1.5">
-              <i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i>
-              Emitir factura al guardar esta venta
-            </span>
-          </label>
-          <p class="text-xs text-indigo-700/80">
-            Si lo dejas desmarcado, la venta quedará registrada como confirmada y podrás facturarla más adelante desde la tabla.
-          </p>
-
-          <div id="sale-invoice-options" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-indigo-200/70">
+            <!-- IVA global -->
             <div>
-              <label class="block text-xs font-medium text-gray-700 mb-1">Serie</label>
+              <span class="block text-xs font-medium text-gray-600 mb-1.5">Impuesto (IVA)</span>
+              <div class="grid grid-cols-2 gap-1.5 p-1 bg-white border border-gray-200 rounded-xl">
+                <button
+                  type="button"
+                  id="tax-pill-0"
+                  onclick="setGlobalTax(0)"
+                  class="py-2 px-3 rounded-lg text-xs font-semibold bg-[#001f3f] text-white shadow-xs transition-all"
+                >
+                  Sin IVA (0%)
+                </button>
+                <button
+                  type="button"
+                  id="tax-pill-12"
+                  onclick="setGlobalTax(12)"
+                  class="py-2 px-3 rounded-lg text-xs font-semibold text-gray-600 hover:text-gray-900 transition-all"
+                >
+                  Con IVA (12%)
+                </button>
+              </div>
+            </div>
+
+            <!-- Descuento opcional colapsado -->
+            <div>
+              <button
+                type="button"
+                id="btn-toggle-discount"
+                onclick="toggleGlobalDiscount(true)"
+                class="text-xs font-semibold text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1"
+              >
+                <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                <span>+ Agregar descuento</span>
+              </button>
+              <div id="global-discount-wrap" class="hidden mt-1.5 flex items-center gap-2">
+                <div class="relative flex-1">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-400">Q</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value="0"
+                    id="sale-global-discount"
+                    oninput="recalcSaleTotals()"
+                    placeholder="0.00"
+                    class="w-full pl-7 pr-3 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onclick="toggleGlobalDiscount(false)"
+                  class="text-xs text-gray-500 hover:text-red-600 px-2 py-1"
+                  title="Quitar descuento"
+                >
+                  Quitar
+                </button>
+              </div>
+            </div>
+
+            <!-- Observaciones compactas -->
+            <div>
+              <label for="sale-observaciones" class="block text-xs font-medium text-gray-600 mb-1">
+                Observaciones (opcional)
+              </label>
               <input
                 type="text"
-                name="serie"
-                value="A"
-                maxlength="15"
-                class="w-full p-2 text-sm border border-gray-300 rounded-lg bg-white uppercase focus:ring-2 focus:ring-indigo-500"
+                id="sale-observaciones"
+                name="observaciones"
+                placeholder="Proyecto, referencia o notas..."
+                class="w-full p-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
-            <div>
-              <label class="block text-xs font-medium text-gray-700 mb-1">Método de Pago</label>
-              <select
-                name="metodo_pago"
-                class="w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500"
-              >
-                <option value="EFECTIVO">Efectivo</option>
-                <option value="TARJETA">Tarjeta</option>
-                <option value="TRANSFERENCIA">Transferencia</option>
-                <option value="CREDITO">Crédito</option>
-                <option value="OTRO">Otro</option>
-              </select>
+            <!-- Totales -->
+            <div class="bg-white border border-slate-200 rounded-xl p-3.5 space-y-1.5 text-sm">
+              <div class="flex justify-between text-gray-600">
+                <span>Subtotal:</span>
+                <span id="sale-preview-subtotal" class="font-medium text-gray-800">Q0.00</span>
+              </div>
+              <div id="sale-preview-discount-row" class="hidden flex justify-between text-emerald-700">
+                <span>Descuento:</span>
+                <span id="sale-preview-discount" class="font-medium">-Q0.00</span>
+              </div>
+              <div id="sale-preview-tax-row" class="hidden flex justify-between text-gray-600">
+                <span>IVA (12%):</span>
+                <span id="sale-preview-tax" class="font-medium text-gray-800">Q0.00</span>
+              </div>
+              <div class="flex justify-between items-baseline text-lg font-bold text-[#001f3f] border-t border-slate-200 pt-2 mt-1">
+                <span>Total:</span>
+                <span id="sale-preview-total">Q0.00</span>
+              </div>
             </div>
 
-            <div>
-              <label class="block text-xs font-medium text-gray-700 mb-1">Vencimiento (opcional)</label>
-              <input
-                type="date"
-                name="fecha_vencimiento"
-                class="w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-
-            <div class="sm:col-span-3">
-              <label class="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+            <!-- Opción de Facturación -->
+            <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3.5 space-y-3">
+              <label class="flex items-center gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  name="marcar_pagada"
+                  id="sale-emitir-factura"
+                  name="emitir_factura"
                   value="true"
-                  checked
-                  class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                  onchange="toggleInvoiceFields()"
+                  class="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                 />
-                <span>Marcar factura como pagada inmediatamente (excepto crédito)</span>
+                <span class="text-sm font-semibold text-indigo-950 flex items-center gap-1.5">
+                  <i data-lucide="receipt" class="w-4 h-4 text-indigo-600"></i>
+                  Emitir factura al guardar esta venta
+                </span>
               </label>
+
+              <div id="sale-invoice-options" class="hidden space-y-3 pt-2 border-t border-indigo-200/70">
+                <input type="hidden" id="sale-metodo-pago" name="metodo_pago" value="EFECTIVO" />
+                <div>
+                  <span class="block text-xs font-medium text-indigo-950 mb-1.5">Método de pago</span>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    {% for code, lbl in [("EFECTIVO", "Efectivo"), ("TARJETA", "Tarjeta"), ("TRANSFERENCIA", "Transferencia"), ("CREDITO", "Crédito")] %}
+                    <button
+                      type="button"
+                      data-pay-method="{{ code }}"
+                      onclick="setPaymentMethod('{{ code }}')"
+                      class="pay-method-pill py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition-all {{ 'bg-indigo-600 text-white border-indigo-600 shadow-xs' if code == 'EFECTIVO' else 'bg-white text-gray-700 border-indigo-200 hover:bg-indigo-50' }}"
+                    >
+                      {{ lbl }}
+                    </button>
+                    {% endfor %}
+                  </div>
+                </div>
+
+                <details class="text-xs text-indigo-900">
+                  <summary class="cursor-pointer font-medium select-none hover:underline">
+                    Opciones de factura (Serie A, pagada)
+                  </summary>
+                  <div class="grid grid-cols-2 gap-2.5 mt-2.5">
+                    <div>
+                      <label class="block text-[11px] font-medium text-gray-700 mb-1">Serie</label>
+                      <input
+                        type="text"
+                        name="serie"
+                        value="A"
+                        maxlength="15"
+                        class="w-full p-2 text-xs border border-gray-300 rounded-lg bg-white uppercase focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-medium text-gray-700 mb-1">Vencimiento</label>
+                      <input
+                        type="date"
+                        name="fecha_vencimiento"
+                        class="w-full p-2 text-xs border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div class="col-span-2">
+                      <label class="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          name="marcar_pagada"
+                          value="true"
+                          checked
+                          class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span>Marcar pagada inmediatamente (salvo crédito)</span>
+                      </label>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <!-- Acciones -->
+            <div class="space-y-2 pt-1">
+              <button
+                type="submit"
+                onclick="return prepareSaleFormSubmit()"
+                class="w-full bg-[#001f3f] hover:bg-blue-900 text-white px-5 py-3 rounded-xl text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-colors"
+              >
+                <i data-lucide="check-circle" class="w-4 h-4"></i>
+                <span id="sale-submit-label">Guardar Venta · Q0.00</span>
+              </button>
+              <button
+                type="button"
+                onclick="toggleSaleForm(false)"
+                class="w-full py-2 text-gray-600 hover:bg-gray-200/70 rounded-xl text-xs font-semibold transition-colors"
+              >
+                Cancelar
+              </button>
             </div>
           </div>
         </div>
-
-        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-sm">
-          <div class="flex justify-between text-gray-600">
-            <span>Subtotal neto:</span>
-            <span id="sale-preview-subtotal" class="font-medium">Q0.00</span>
-          </div>
-          <div class="flex justify-between text-gray-600">
-            <span>Descuentos:</span>
-            <span id="sale-preview-discount" class="font-medium">Q0.00</span>
-          </div>
-          <div class="flex justify-between text-gray-600">
-            <span>Impuestos (IVA):</span>
-            <span id="sale-preview-tax" class="font-medium">Q0.00</span>
-          </div>
-          <div class="flex justify-between text-base font-bold text-[#001f3f] border-t border-slate-200 pt-2 mt-2">
-            <span>Total Venta:</span>
-            <span id="sale-preview-total">Q0.00</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="flex justify-end gap-3 pt-2 border-t">
-        <button
-          type="button"
-          onclick="toggleSaleForm(false)"
-          class="px-5 py-2 text-gray-700 hover:bg-gray-100 rounded-lg text-sm font-medium transition-colors"
-        >
-          Cancelar
-        </button>
-        <button
-          type="submit"
-          onclick="return prepareSaleFormSubmit()"
-          class="bg-[#001f3f] hover:bg-blue-900 text-white px-6 py-2.5 rounded-lg text-sm font-semibold shadow-md flex items-center gap-2 transition-colors"
-        >
-          <i data-lucide="check-circle" class="w-4 h-4"></i>
-          <span id="sale-submit-label">Registrar Venta</span>
-        </button>
       </div>
     </form>
   </div>
 
+  <!-- Plantilla fila de PRODUCTO en carrito -->
   <template id="sale-item-row-template">
-    <div data-item-type="PRODUCTO" class="sale-item-row grid grid-cols-1 md:grid-cols-12 gap-3 items-end pt-2 first:pt-0">
-      <div class="md:col-span-4">
-        <label class="block text-xs font-medium text-gray-600 mb-1">Producto</label>
-        <select
-          class="sale-row-product w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
-          onchange="onSaleRowProductChange(this)"
-          required
-        >
-          <option value="">Seleccionar producto...</option>
-          {% for p in products %}
-          <option
-            value="{{ p.id }}"
-            data-unit="{{ p.unidad_abreviatura }}"
-            data-es-medida="{{ 'true' if p.es_medida else 'false' }}"
-            data-alto="{{ p.alto or '' }}"
-            data-ancho="{{ p.ancho or '' }}"
-            data-price="{{ p.precio_venta or 0 }}"
-            data-tax="{{ p.impuesto_porcentaje or 0 }}"
-            data-stock="{{ format_number(p.stock_actual) }}"
-          >
-            {{ p.sku }} - {{ p.nombre }} (Disp: {{ format_number(p.stock_actual) }} {{ p.unidad_abreviatura }})
-          </option>
-          {% endfor %}
-        </select>
-        <div class="sale-row-measures hidden grid grid-cols-3 gap-1.5 mt-2">
-          <div>
-            <label class="block text-[10px] text-gray-500">Alto (m)</label>
-            <input type="number" step="0.01" min="0.01" class="sale-row-alto w-full p-1.5 text-xs border border-gray-300 rounded" oninput="recalcSaleRowMeasures(this)" />
-          </div>
-          <div>
-            <label class="block text-[10px] text-gray-500">Ancho (m)</label>
-            <input type="number" step="0.01" min="0.01" class="sale-row-ancho w-full p-1.5 text-xs border border-gray-300 rounded" oninput="recalcSaleRowMeasures(this)" />
-          </div>
-          <div>
-            <label class="block text-[10px] text-gray-500">Piezas</label>
-            <input type="number" step="1" min="1" value="1" class="sale-row-piezas w-full p-1.5 text-xs border border-gray-300 rounded" oninput="recalcSaleRowMeasures(this)" />
-          </div>
+    <div data-item-type="PRODUCTO" class="sale-item-row p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors">
+      <input type="hidden" class="sale-row-product-id" value="" />
+      <input type="hidden" class="sale-row-alto" value="" />
+      <input type="hidden" class="sale-row-ancho" value="" />
+      <input type="hidden" class="sale-row-piezas" value="1" />
+      <input type="hidden" class="sale-row-es-medida" value="false" />
+
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold uppercase">Producto</span>
+          <span class="sale-row-title font-semibold text-sm text-gray-900 truncate"></span>
         </div>
+        <p class="sale-row-meta text-xs text-gray-500 mt-0.5"></p>
       </div>
 
-      <div class="md:col-span-2">
-        <label class="block text-xs font-medium text-gray-600 mb-1">
-          Cantidad <span class="sale-row-unit text-gray-400"></span>
-        </label>
-        <input
-          type="number"
-          step="any"
-          min="0.001"
-          value="1"
-          class="sale-row-qty w-full p-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-          oninput="recalcSaleTotals()"
-          required
-        />
-      </div>
-
-      <div class="md:col-span-2">
-        <label class="block text-xs font-medium text-gray-600 mb-1">Precio Unit. (Q)</label>
-        <input
-          type="number"
-          step="0.01"
-          min="0"
-          value="0"
-          class="sale-row-price w-full p-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-          oninput="recalcSaleTotals()"
-          required
-        />
-      </div>
-
-      <div class="md:col-span-1">
-        <label class="block text-xs font-medium text-gray-600 mb-1">Desc. (Q)</label>
-        <input
-          type="number"
-          step="0.01"
-          min="0"
-          value="0"
-          class="sale-row-discount w-full p-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-          oninput="recalcSaleTotals()"
-        />
-      </div>
-
-      <div class="md:col-span-1">
-        <label class="block text-xs font-medium text-gray-600 mb-1">IVA %</label>
-        <select
-          class="sale-row-tax w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
-          onchange="recalcSaleTotals()"
-        >
-          <option value="0">0%</option>
-          <option value="12">12%</option>
-        </select>
-      </div>
-
-      <div class="md:col-span-2 flex items-center justify-between gap-2 pb-1">
-        <div class="text-right flex-1">
-          <span class="block text-[10px] uppercase text-gray-400">Importe</span>
-          <span class="sale-row-total text-sm font-bold text-gray-800">Q0.00</span>
+      <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+        <div class="w-24">
+          <label class="block text-[10px] uppercase text-gray-400 font-semibold">
+            Cant. <span class="sale-row-unit"></span>
+          </label>
+          <input
+            type="number"
+            step="any"
+            min="0.001"
+            value="1"
+            class="sale-row-qty w-full p-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+            oninput="recalcSaleTotals()"
+            required
+          />
         </div>
+
+        <div class="w-28">
+          <label class="block text-[10px] uppercase text-gray-400 font-semibold">Precio (Q)</label>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="0.00"
+            class="sale-row-price w-full p-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+            oninput="onCartPriceInput(this)"
+            required
+          />
+        </div>
+
+        <div class="w-24 text-right">
+          <span class="block text-[10px] uppercase text-gray-400 font-semibold">Importe</span>
+          <span class="sale-row-total text-sm font-bold text-gray-900">Q0.00</span>
+        </div>
+
         <button
           type="button"
           onclick="removeSaleItemRow(this)"
-          class="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
-          title="Quitar línea"
+          class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+          title="Quitar ítem"
         >
-          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
     </div>
   </template>
 
+  <!-- Plantilla fila de SERVICIO en carrito -->
   <template id="sale-service-row-template">
-    <div data-item-type="SERVICIO" class="sale-item-row grid grid-cols-1 md:grid-cols-12 gap-3 items-end pt-2 first:pt-0 bg-amber-50/30 rounded-lg p-2 -mx-1">
-      <div class="md:col-span-4">
-        <label class="block text-xs font-medium text-amber-800 mb-1 flex items-center gap-1.5">
-          <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold uppercase">Servicio</span>
-          <span>Descripción del servicio</span>
-        </label>
+    <div data-item-type="SERVICIO" class="sale-item-row p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-amber-50/25 hover:bg-amber-50/40 transition-colors">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">Servicio</span>
+        </div>
         <input
           type="text"
-          list="service-suggestions"
-          placeholder="Ej: Instalación, corte, flete, pulido..."
-          class="sale-row-service-desc w-full p-2 text-sm border border-amber-300 rounded-lg bg-white focus:ring-2 focus:ring-amber-500"
+          class="sale-row-service-desc w-full p-1.5 text-sm font-medium text-gray-900 border border-amber-200 rounded-lg bg-white focus:ring-2 focus:ring-amber-500"
           required
         />
       </div>
 
-      <div class="md:col-span-2">
-        <label class="block text-xs font-medium text-gray-600 mb-1">Cantidad (srv)</label>
-        <input
-          type="number"
-          step="any"
-          min="0.001"
-          value="1"
-          class="sale-row-qty w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-amber-500"
-          oninput="recalcSaleTotals()"
-          required
-        />
-      </div>
-
-      <div class="md:col-span-2">
-        <label class="block text-xs font-medium text-gray-600 mb-1">Precio Unit. (Q)</label>
-        <input
-          type="number"
-          step="0.01"
-          min="0"
-          value="0"
-          class="sale-row-price w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-amber-500"
-          oninput="recalcSaleTotals()"
-          required
-        />
-      </div>
-
-      <div class="md:col-span-1">
-        <label class="block text-xs font-medium text-gray-600 mb-1">Desc. (Q)</label>
-        <input
-          type="number"
-          step="0.01"
-          min="0"
-          value="0"
-          class="sale-row-discount w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-amber-500"
-          oninput="recalcSaleTotals()"
-        />
-      </div>
-
-      <div class="md:col-span-1">
-        <label class="block text-xs font-medium text-gray-600 mb-1">IVA %</label>
-        <select
-          class="sale-row-tax w-full p-2 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-amber-500"
-          onchange="recalcSaleTotals()"
-        >
-          <option value="0">0%</option>
-          <option value="12">12%</option>
-        </select>
-      </div>
-
-      <div class="md:col-span-2 flex items-center justify-between gap-2 pb-1">
-        <div class="text-right flex-1">
-          <span class="block text-[10px] uppercase text-gray-400">Importe</span>
-          <span class="sale-row-total text-sm font-bold text-gray-800">Q0.00</span>
+      <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+        <div class="w-20">
+          <label class="block text-[10px] uppercase text-gray-400 font-semibold">Cant.</label>
+          <input
+            type="number"
+            step="any"
+            min="0.001"
+            value="1"
+            class="sale-row-qty w-full p-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-amber-500"
+            oninput="recalcSaleTotals()"
+            required
+          />
         </div>
+
+        <div class="w-28">
+          <label class="block text-[10px] uppercase text-gray-400 font-semibold">Precio (Q)</label>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="0.00"
+            class="sale-row-price w-full p-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-amber-500"
+            oninput="onCartPriceInput(this)"
+            required
+          />
+        </div>
+
+        <div class="w-24 text-right">
+          <span class="block text-[10px] uppercase text-gray-400 font-semibold">Importe</span>
+          <span class="sale-row-total text-sm font-bold text-gray-900">Q0.00</span>
+        </div>
+
         <button
           type="button"
           onclick="removeSaleItemRow(this)"
-          class="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+          class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
           title="Quitar servicio"
         >
-          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </template>
+
+  <!-- Plantilla fila de SALIDA VINCULADA en carrito -->
+  <template id="sale-exit-row-template">
+    <div data-item-type="SALIDA" class="sale-item-row p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-purple-50/25 hover:bg-purple-50/40 transition-colors">
+      <input type="hidden" class="sale-exit-kardex-id" value="" />
+      <input type="hidden" class="sale-exit-product-id" value="" />
+      <input type="hidden" class="sale-exit-desc-val" value="" />
+
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="sale-exit-badge px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 text-[10px] font-bold uppercase"></span>
+          <span class="sale-exit-title font-semibold text-sm text-gray-900 truncate"></span>
+        </div>
+        <p class="sale-exit-meta text-xs text-purple-700 mt-0.5"></p>
+      </div>
+
+      <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+        <div class="w-24">
+          <label class="block text-[10px] uppercase text-gray-400 font-semibold">
+            Cant. <span class="sale-row-unit"></span>
+          </label>
+          <input
+            type="number"
+            step="any"
+            readonly
+            class="sale-row-qty w-full p-1.5 text-sm border border-purple-200 rounded-lg bg-purple-50 text-purple-900 font-semibold"
+          />
+        </div>
+
+        <div class="w-28">
+          <label class="block text-[10px] uppercase text-gray-400 font-semibold">Precio (Q)</label>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="Ingresar Q"
+            class="sale-row-price w-full p-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-purple-500"
+            oninput="onCartPriceInput(this)"
+            required
+          />
+        </div>
+
+        <div class="w-24 text-right">
+          <span class="block text-[10px] uppercase text-gray-400 font-semibold">Importe</span>
+          <span class="sale-row-total text-sm font-bold text-gray-900">Q0.00</span>
+        </div>
+
+        <button
+          type="button"
+          onclick="removeSaleItemRow(this)"
+          class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+          title="Quitar salida"
+        >
+          <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
     </div>
@@ -608,19 +938,51 @@
 
 {% block scripts %}
 <script>
-  function toggleCustomerForm(forceOpen) {
-    const el = document.getElementById('customer-form-container');
-    if (!el) return;
-    const isHidden = el.classList.contains('hidden');
-    const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isHidden;
-    el.classList.toggle('hidden', !shouldOpen);
+  let activeSaleTab = 'producto';
+  let lastComputedTotal = 0;
+
+  function showSaleError(msg) {
+    const errBox = document.getElementById('sale-form-error');
+    if (!errBox) return;
+    if (msg) {
+      errBox.textContent = msg;
+      errBox.classList.remove('hidden');
+    } else {
+      errBox.textContent = '';
+      errBox.classList.add('hidden');
+    }
   }
 
-  function onCustomerPersonTypeChange(tipo) {
+  function toggleCustomerModal(forceOpen) {
+    const modal = document.getElementById('customer-modal');
+    if (!modal) return;
+    const isHidden = modal.classList.contains('hidden');
+    const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isHidden;
+    modal.classList.toggle('hidden', !shouldOpen);
+    if (shouldOpen) {
+      const docInput = modal.querySelector('input[name="numero_documento"]');
+      if (docInput) setTimeout(() => docInput.focus(), 50);
+    }
+  }
+
+  function setCustomerPersonType(tipo) {
+    const hidden = document.getElementById('cust-tipo-persona');
+    if (hidden) hidden.value = tipo;
     const isJur = tipo === 'JURIDICA';
-    document.getElementById('cust-nombres-wrap')?.classList.toggle('hidden', isJur);
-    document.getElementById('cust-apellidos-wrap')?.classList.toggle('hidden', isJur);
+
+    document.getElementById('cust-natural-fields')?.classList.toggle('hidden', isJur);
     document.getElementById('cust-razon-wrap')?.classList.toggle('hidden', !isJur);
+
+    const pillNat = document.getElementById('cust-pill-natural');
+    const pillJur = document.getElementById('cust-pill-juridica');
+    if (pillNat && pillJur) {
+      pillNat.className = !isJur
+        ? 'py-2 px-3 rounded-lg text-xs font-semibold bg-white text-blue-700 shadow-sm transition-all'
+        : 'py-2 px-3 rounded-lg text-xs font-semibold text-gray-600 hover:text-gray-900 transition-all';
+      pillJur.className = isJur
+        ? 'py-2 px-3 rounded-lg text-xs font-semibold bg-white text-blue-700 shadow-sm transition-all'
+        : 'py-2 px-3 rounded-lg text-xs font-semibold text-gray-600 hover:text-gray-900 transition-all';
+    }
   }
 
   function toggleSaleForm(forceOpen) {
@@ -630,117 +992,354 @@
     const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isHidden;
     el.classList.toggle('hidden', !shouldOpen);
     if (shouldOpen) {
-      const list = document.getElementById('sale-items-list');
-      if (list && list.children.length === 0) {
-        addSaleItemRow();
-      }
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
 
-  function toggleInvoiceFields() {
-    const checked = document.getElementById('sale-emitir-factura')?.checked;
-    const opts = document.getElementById('sale-invoice-options');
-    const label = document.getElementById('sale-submit-label');
-    if (opts) opts.classList.toggle('hidden', !checked);
-    if (label) label.textContent = checked ? 'Registrar Venta y Facturar' : 'Registrar Venta';
+  function switchSaleTab(tab) {
+    activeSaleTab = tab;
+    ['producto', 'salidas', 'servicio'].forEach((name) => {
+      const panel = document.getElementById(`sale-tab-${name}`);
+      if (panel) panel.classList.toggle('hidden', name !== tab);
+    });
+
+    document.querySelectorAll('.sale-tab-btn').forEach((btn) => {
+      const name = btn.dataset.saleTab;
+      const isActive = name === tab;
+      let activeColor = 'text-blue-700';
+      if (name === 'salidas') activeColor = 'text-purple-700';
+      if (name === 'servicio') activeColor = 'text-amber-700';
+
+      btn.className = isActive
+        ? `sale-tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 bg-white ${activeColor} shadow-sm transition-all`
+        : 'sale-tab-btn py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 text-gray-600 hover:text-gray-900 transition-all';
+    });
   }
 
-  function addSaleItemRow() {
-    const list = document.getElementById('sale-items-list');
-    const tpl = document.getElementById('sale-item-row-template');
-    if (!list || !tpl) return;
-    list.appendChild(tpl.content.cloneNode(true));
-    if (window.refreshLucideIcons) window.refreshLucideIcons();
-    recalcSaleTotals();
-  }
-
-  function addSaleServiceRow() {
-    const list = document.getElementById('sale-items-list');
-    const tpl = document.getElementById('sale-service-row-template');
-    if (!list || !tpl) return;
-    list.appendChild(tpl.content.cloneNode(true));
-    if (window.refreshLucideIcons) window.refreshLucideIcons();
-    recalcSaleTotals();
-  }
-
-  function removeSaleItemRow(btn) {
-    const list = document.getElementById('sale-items-list');
-    const row = btn.closest('.sale-item-row');
-    if (!list || !row) return;
-    if (list.querySelectorAll('.sale-item-row').length > 1) {
-      row.remove();
-    } else if (row.dataset.itemType === 'SERVICIO') {
-      const descInput = row.querySelector('.sale-row-service-desc');
-      if (descInput) descInput.value = '';
-      const qtyInput = row.querySelector('.sale-row-qty');
-      if (qtyInput) qtyInput.value = '1';
-      const priceInput = row.querySelector('.sale-row-price');
-      if (priceInput) priceInput.value = '0';
-      const discInput = row.querySelector('.sale-row-discount');
-      if (discInput) discInput.value = '0';
-    } else {
-      const prodSel = row.querySelector('.sale-row-product');
-      if (prodSel) {
-        prodSel.selectedIndex = 0;
-        onSaleRowProductChange(prodSel);
-      }
-    }
-    recalcSaleTotals();
-  }
-
-  function onSaleRowProductChange(select) {
-    const row = select.closest('.sale-item-row');
-    if (!row) return;
+  function onComposerProductChange(select) {
     const opt = select.options[select.selectedIndex];
     const esMedida = opt?.dataset?.esMedida === 'true';
     const unit = opt?.dataset?.unit || '';
     const defaultAlto = opt?.dataset?.alto || '';
     const defaultAncho = opt?.dataset?.ancho || '';
-    const defaultPrice = opt?.dataset?.price || '0';
-    const defaultTax = parseFloat(opt?.dataset?.tax || '0') || 0;
+    const defaultPrice = parseFloat(opt?.dataset?.price || '0') || 0;
+    const refCost = parseFloat(opt?.dataset?.cost || '0') || 0;
 
-    const unitSpan = row.querySelector('.sale-row-unit');
-    if (unitSpan) unitSpan.textContent = unit ? `(${unit})` : '';
+    const unitBadge = document.getElementById('composer-unit-badge');
+    if (unitBadge) unitBadge.textContent = unit ? `(${unit})` : '';
 
-    const measuresWrap = row.querySelector('.sale-row-measures');
-    const altoInput = row.querySelector('.sale-row-alto');
-    const anchoInput = row.querySelector('.sale-row-ancho');
-    const piezasInput = row.querySelector('.sale-row-piezas');
-    const qtyInput = row.querySelector('.sale-row-qty');
+    const measuresBox = document.getElementById('composer-measures-box');
+    const altoInput = document.getElementById('composer-alto');
+    const anchoInput = document.getElementById('composer-ancho');
+    const piezasInput = document.getElementById('composer-piezas');
+    const qtyInput = document.getElementById('composer-qty');
 
     if (esMedida) {
-      measuresWrap?.classList.remove('hidden');
+      measuresBox?.classList.remove('hidden');
       if (altoInput) altoInput.value = defaultAlto;
       if (anchoInput) anchoInput.value = defaultAncho;
       if (piezasInput) piezasInput.value = '1';
-      recalcSaleRowMeasures(altoInput || qtyInput);
+      recalcComposerMeasures();
     } else {
-      measuresWrap?.classList.add('hidden');
+      measuresBox?.classList.add('hidden');
       if (altoInput) altoInput.value = '';
       if (anchoInput) anchoInput.value = '';
+      if (piezasInput) piezasInput.value = '1';
       if (qtyInput) qtyInput.value = '1';
     }
 
+    const priceInput = document.getElementById('composer-price');
+    const costHint = document.getElementById('composer-cost-hint');
+    if (priceInput) {
+      priceInput.value = defaultPrice > 0 ? defaultPrice.toFixed(2) : '';
+    }
+    if (costHint) {
+      if (defaultPrice <= 0 && refCost > 0) {
+        costHint.textContent = `Costo ref: Q${refCost.toFixed(2)}${unit ? ' / ' + unit : ''}`;
+        costHint.classList.remove('hidden');
+      } else {
+        costHint.textContent = '';
+        costHint.classList.add('hidden');
+      }
+    }
+  }
+
+  function recalcComposerMeasures() {
+    const alto = parseFloat(document.getElementById('composer-alto')?.value || '0') || 0;
+    const ancho = parseFloat(document.getElementById('composer-ancho')?.value || '0') || 0;
+    const piezas = parseFloat(document.getElementById('composer-piezas')?.value || '1') || 1;
+    const qtyInput = document.getElementById('composer-qty');
+    const badge = document.getElementById('composer-area-badge');
+    const area = alto > 0 && ancho > 0 && piezas > 0 ? Number((alto * ancho * piezas).toFixed(3)) : 0;
+    if (qtyInput && area > 0) qtyInput.value = area;
+    if (badge) badge.textContent = `${area.toFixed(2)} m²`;
+  }
+
+  function addProductFromComposer(silent = false) {
+    showSaleError('');
+    const select = document.getElementById('composer-product-select');
+    const prodId = parseInt(select?.value || '0', 10);
+    if (!prodId) {
+      if (!silent) showSaleError('Selecciona un producto del catálogo para agregarlo.');
+      return false;
+    }
+
+    const opt = select.options[select.selectedIndex];
+    const esMedida = opt?.dataset?.esMedida === 'true';
+    const unit = opt?.dataset?.unit || '';
+    const sku = opt?.dataset?.sku || '';
+    const name = opt?.dataset?.name || opt?.textContent || '';
+    const qty = parseFloat(document.getElementById('composer-qty')?.value || '0') || 0;
+    const rawPrice = document.getElementById('composer-price')?.value;
+    const price = rawPrice === '' || rawPrice === null ? NaN : parseFloat(rawPrice);
+
+    if (qty <= 0) {
+      if (!silent) showSaleError('La cantidad del producto debe ser mayor que cero.');
+      return false;
+    }
+    if (Number.isNaN(price) || price < 0) {
+      if (!silent) {
+        showSaleError('Ingresa el precio unitario de venta (Q) antes de agregar.');
+        document.getElementById('composer-price')?.focus();
+      }
+      return false;
+    }
+
+    const alto = parseFloat(document.getElementById('composer-alto')?.value || '0') || 0;
+    const ancho = parseFloat(document.getElementById('composer-ancho')?.value || '0') || 0;
+    const piezas = parseFloat(document.getElementById('composer-piezas')?.value || '1') || 1;
+
+    const list = document.getElementById('sale-items-list');
+    const tpl = document.getElementById('sale-item-row-template');
+    if (!list || !tpl) return false;
+
+    const fragment = tpl.content.cloneNode(true);
+    const row = fragment.querySelector('.sale-item-row');
+    row.querySelector('.sale-row-product-id').value = String(prodId);
+    row.querySelector('.sale-row-es-medida').value = esMedida ? 'true' : 'false';
+    row.querySelector('.sale-row-alto').value = esMedida && alto > 0 ? String(alto) : '';
+    row.querySelector('.sale-row-ancho').value = esMedida && ancho > 0 ? String(ancho) : '';
+    row.querySelector('.sale-row-piezas').value = String(piezas);
+
+    row.querySelector('.sale-row-title').textContent = `${name} (${sku})`;
+    row.querySelector('.sale-row-meta').textContent =
+      esMedida && alto > 0 && ancho > 0
+        ? `Medidas: ${alto}m × ${ancho}m (${piezas} pza${piezas > 1 ? 's' : ''})`
+        : `Unidad: ${unit || 'u'}`;
+    row.querySelector('.sale-row-unit').textContent = unit ? `(${unit})` : '';
+    row.querySelector('.sale-row-qty').value = qty;
+    row.querySelector('.sale-row-price').value = price.toFixed(2);
+
+    list.appendChild(fragment);
+
+    // Reset composer para el siguiente ítem
+    select.selectedIndex = 0;
+    onComposerProductChange(select);
+
+    if (window.refreshLucideIcons) window.refreshLucideIcons();
+    updateCartUI();
+    recalcSaleTotals();
+    return true;
+  }
+
+  function selectQuickService(label) {
+    const descInput = document.getElementById('composer-service-desc');
+    const priceInput = document.getElementById('composer-service-price');
+    if (descInput) descInput.value = label;
+    if (priceInput) priceInput.focus();
+  }
+
+  function addServiceFromComposer(silent = false) {
+    showSaleError('');
+    const descInput = document.getElementById('composer-service-desc');
+    const qtyInput = document.getElementById('composer-service-qty');
+    const priceInput = document.getElementById('composer-service-price');
+
+    const desc = (descInput?.value || '').trim();
+    const qty = parseFloat(qtyInput?.value || '0') || 0;
+    const rawPrice = priceInput?.value;
+    const price = rawPrice === '' || rawPrice === null ? NaN : parseFloat(rawPrice);
+
+    if (!desc) {
+      if (!silent) showSaleError('Escribe la descripción del servicio antes de agregar.');
+      return false;
+    }
+    if (qty <= 0) {
+      if (!silent) showSaleError('La cantidad del servicio debe ser mayor que cero.');
+      return false;
+    }
+    if (Number.isNaN(price) || price < 0) {
+      if (!silent) {
+        showSaleError('Ingresa el precio del servicio (Q) antes de agregar.');
+        priceInput?.focus();
+      }
+      return false;
+    }
+
+    const list = document.getElementById('sale-items-list');
+    const tpl = document.getElementById('sale-service-row-template');
+    if (!list || !tpl) return false;
+
+    const fragment = tpl.content.cloneNode(true);
+    const row = fragment.querySelector('.sale-item-row');
+    row.querySelector('.sale-row-service-desc').value = desc;
+    row.querySelector('.sale-row-qty').value = qty;
+    row.querySelector('.sale-row-price').value = price.toFixed(2);
+
+    list.appendChild(fragment);
+    if (descInput) descInput.value = '';
+    if (qtyInput) qtyInput.value = '1';
+    if (priceInput) priceInput.value = '';
+
+    if (window.refreshLucideIcons) window.refreshLucideIcons();
+    updateCartUI();
+    recalcSaleTotals();
+    return true;
+  }
+
+  function filterPendingExits(query) {
+    const needle = (query || '').trim().toLowerCase();
+    document.querySelectorAll('#pending-exits-picker .pending-exit-item').forEach((item) => {
+      const hay = item.dataset.search || '';
+      item.classList.toggle('hidden', Boolean(needle && !hay.includes(needle)));
+    });
+  }
+
+  function addExitRowFromPicker(btn) {
+    showSaleError('');
+    const data = btn.dataset;
+    const kardexId = parseInt(data.kardexId || '0', 10);
+    if (!kardexId) return;
+
+    const alreadyAdded = Array.from(
+      document.querySelectorAll('#sale-items-list .sale-exit-kardex-id')
+    ).some((el) => parseInt(el.value || '0', 10) === kardexId);
+    if (alreadyAdded) {
+      showSaleError(`La salida #${kardexId} ya está en la lista de esta venta.`);
+      return;
+    }
+
+    const list = document.getElementById('sale-items-list');
+    const tpl = document.getElementById('sale-exit-row-template');
+    if (!list || !tpl) return;
+
+    const fragment = tpl.content.cloneNode(true);
+    const row = fragment.querySelector('.sale-item-row');
+    row.querySelector('.sale-exit-kardex-id').value = String(kardexId);
+    row.querySelector('.sale-exit-product-id').value = data.productId || '';
+
+    const measures = data.alto && data.ancho ? `${data.alto}m × ${data.ancho}m` : '';
+    const descText = measures ? `${data.name} (${measures})` : data.name;
+    row.querySelector('.sale-exit-desc-val').value = descText || '';
+    row.querySelector('.sale-exit-badge').textContent = `Salida #${kardexId}`;
+    row.querySelector('.sale-exit-title').textContent = `${data.name || ''} (${data.sku || ''})`;
+    row.querySelector('.sale-exit-meta').textContent =
+      (measures ? `Medidas: ${measures} · ` : '') + (data.warehouse || '');
+
+    row.querySelector('.sale-row-unit').textContent = data.unit ? `(${data.unit})` : '';
+    row.querySelector('.sale-row-qty').value = data.qty || '1';
+
+    const suggestedPrice = parseFloat(data.price || '0') || 0;
     const priceInput = row.querySelector('.sale-row-price');
-    if (priceInput) priceInput.value = Number(defaultPrice).toFixed(2);
+    if (suggestedPrice > 0) {
+      priceInput.value = suggestedPrice.toFixed(2);
+    } else {
+      priceInput.value = '';
+      priceInput.classList.add('border-amber-400', 'bg-amber-50/50');
+    }
 
-    const taxSelect = row.querySelector('.sale-row-tax');
-    if (taxSelect) taxSelect.value = defaultTax >= 12 ? '12' : '0';
+    list.appendChild(fragment);
+    const appendedPrice = list.lastElementChild?.querySelector('.sale-row-price');
 
+    if (window.refreshLucideIcons) window.refreshLucideIcons();
+    updateCartUI();
+    recalcSaleTotals();
+    if (suggestedPrice <= 0 && appendedPrice) {
+      appendedPrice.focus();
+    }
+  }
+
+  function onCartPriceInput(input) {
+    if (input.value !== '' && parseFloat(input.value) >= 0) {
+      input.classList.remove('border-amber-400', 'bg-amber-50/50');
+    }
     recalcSaleTotals();
   }
 
-  function recalcSaleRowMeasures(input) {
-    const row = input.closest('.sale-item-row');
-    if (!row) return;
-    const alto = parseFloat(row.querySelector('.sale-row-alto')?.value || '0') || 0;
-    const ancho = parseFloat(row.querySelector('.sale-row-ancho')?.value || '0') || 0;
-    const piezas = parseFloat(row.querySelector('.sale-row-piezas')?.value || '1') || 1;
-    const qtyInput = row.querySelector('.sale-row-qty');
-    if (qtyInput && alto > 0 && ancho > 0 && piezas > 0) {
-      qtyInput.value = Number((alto * ancho * piezas).toFixed(3));
+  function removeSaleItemRow(btn) {
+    const row = btn.closest('.sale-item-row');
+    if (row) row.remove();
+    updateCartUI();
+    recalcSaleTotals();
+  }
+
+  function clearSaleCart() {
+    const list = document.getElementById('sale-items-list');
+    if (list) list.innerHTML = '';
+    updateCartUI();
+    recalcSaleTotals();
+  }
+
+  function updateCartUI() {
+    const list = document.getElementById('sale-items-list');
+    const emptyEl = document.getElementById('sale-items-empty');
+    const countEl = document.getElementById('sale-items-count');
+    const clearBtn = document.getElementById('btn-clear-sale-cart');
+    const count = list ? list.querySelectorAll('.sale-item-row').length : 0;
+
+    if (countEl) countEl.textContent = String(count);
+    if (emptyEl) emptyEl.classList.toggle('hidden', count > 0);
+    if (clearBtn) clearBtn.classList.toggle('hidden', count === 0);
+  }
+
+  function setGlobalTax(pct) {
+    const hidden = document.getElementById('sale-global-tax');
+    if (hidden) hidden.value = String(pct);
+
+    const pill0 = document.getElementById('tax-pill-0');
+    const pill12 = document.getElementById('tax-pill-12');
+    if (pill0 && pill12) {
+      pill0.className = pct === 0
+        ? 'py-2 px-3 rounded-lg text-xs font-semibold bg-[#001f3f] text-white shadow-xs transition-all'
+        : 'py-2 px-3 rounded-lg text-xs font-semibold text-gray-600 hover:text-gray-900 transition-all';
+      pill12.className = pct === 12
+        ? 'py-2 px-3 rounded-lg text-xs font-semibold bg-[#001f3f] text-white shadow-xs transition-all'
+        : 'py-2 px-3 rounded-lg text-xs font-semibold text-gray-600 hover:text-gray-900 transition-all';
     }
     recalcSaleTotals();
+  }
+
+  function toggleGlobalDiscount(show) {
+    const wrap = document.getElementById('global-discount-wrap');
+    const btn = document.getElementById('btn-toggle-discount');
+    const input = document.getElementById('sale-global-discount');
+    if (wrap) wrap.classList.toggle('hidden', !show);
+    if (btn) btn.classList.toggle('hidden', show);
+    if (!show && input) {
+      input.value = '0';
+    } else if (show && input) {
+      input.focus();
+      input.select();
+    }
+    recalcSaleTotals();
+  }
+
+  function setPaymentMethod(method) {
+    const hidden = document.getElementById('sale-metodo-pago');
+    if (hidden) hidden.value = method;
+    document.querySelectorAll('.pay-method-pill').forEach((btn) => {
+      const active = btn.dataset.payMethod === method;
+      btn.className = active
+        ? 'pay-method-pill py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition-all bg-indigo-600 text-white border-indigo-600 shadow-xs'
+        : 'pay-method-pill py-1.5 px-2.5 rounded-lg text-xs font-semibold border transition-all bg-white text-gray-700 border-indigo-200 hover:bg-indigo-50';
+    });
+  }
+
+  function toggleInvoiceFields() {
+    const checked = document.getElementById('sale-emitir-factura')?.checked;
+    const opts = document.getElementById('sale-invoice-options');
+    if (opts) opts.classList.toggle('hidden', !checked);
+    updateSubmitLabel();
   }
 
   function formatQ(value) {
@@ -750,69 +1349,124 @@
     });
   }
 
+  function updateSubmitLabel() {
+    const checked = document.getElementById('sale-emitir-factura')?.checked;
+    const label = document.getElementById('sale-submit-label');
+    if (label) {
+      const prefix = checked ? 'Guardar y Facturar' : 'Guardar Venta';
+      label.textContent = `${prefix} · ${formatQ(lastComputedTotal)}`;
+    }
+  }
+
   function recalcSaleTotals() {
-    let subtotal = 0;
-    let discountTotal = 0;
-    let taxTotal = 0;
+    let grossTotal = 0;
 
     document.querySelectorAll('#sale-items-list .sale-item-row').forEach((row) => {
       const qty = parseFloat(row.querySelector('.sale-row-qty')?.value || '0') || 0;
       const price = parseFloat(row.querySelector('.sale-row-price')?.value || '0') || 0;
-      const disc = parseFloat(row.querySelector('.sale-row-discount')?.value || '0') || 0;
-      const taxPct = parseFloat(row.querySelector('.sale-row-tax')?.value || '0') || 0;
-
-      const gross = Math.max(0, qty * price);
-      const safeDisc = Math.min(gross, Math.max(0, disc));
-      const base = Math.max(0, gross - safeDisc);
-      const tax = base * (taxPct / 100);
-      const lineTotal = base + tax;
-
-      subtotal += base;
-      discountTotal += safeDisc;
-      taxTotal += tax;
+      const lineGross = Math.max(0, qty * price);
+      grossTotal += lineGross;
 
       const lineEl = row.querySelector('.sale-row-total');
-      if (lineEl) lineEl.textContent = formatQ(lineTotal);
+      if (lineEl) lineEl.textContent = formatQ(lineGross);
     });
 
+    const rawDiscount = parseFloat(document.getElementById('sale-global-discount')?.value || '0') || 0;
+    const safeDiscount = Math.min(grossTotal, Math.max(0, rawDiscount));
+    const netSubtotal = Math.max(0, grossTotal - safeDiscount);
+    const taxPct = parseFloat(document.getElementById('sale-global-tax')?.value || '0') || 0;
+    const taxAmount = netSubtotal * (taxPct / 100);
+    lastComputedTotal = netSubtotal + taxAmount;
+
     const subEl = document.getElementById('sale-preview-subtotal');
+    const discRow = document.getElementById('sale-preview-discount-row');
     const discEl = document.getElementById('sale-preview-discount');
+    const taxRow = document.getElementById('sale-preview-tax-row');
     const taxEl = document.getElementById('sale-preview-tax');
     const totEl = document.getElementById('sale-preview-total');
-    if (subEl) subEl.textContent = formatQ(subtotal);
-    if (discEl) discEl.textContent = formatQ(discountTotal);
-    if (taxEl) taxEl.textContent = formatQ(taxTotal);
-    if (totEl) totEl.textContent = formatQ(subtotal + taxTotal);
+
+    if (subEl) subEl.textContent = formatQ(grossTotal);
+    if (discRow) discRow.classList.toggle('hidden', safeDiscount <= 0);
+    if (discEl) discEl.textContent = `-${formatQ(safeDiscount)}`;
+    if (taxRow) taxRow.classList.toggle('hidden', taxPct <= 0);
+    if (taxEl) taxEl.textContent = formatQ(taxAmount);
+    if (totEl) totEl.textContent = formatQ(lastComputedTotal);
+
+    updateSubmitLabel();
   }
 
   function prepareSaleFormSubmit() {
-    const errBox = document.getElementById('sale-form-error');
-    if (errBox) {
-      errBox.textContent = '';
-      errBox.classList.add('hidden');
+    showSaleError('');
+
+    const list = document.getElementById('sale-items-list');
+    // Auto-agregar ítem pendiente en el compositor si el carrito está vacío
+    if (list && list.querySelectorAll('.sale-item-row').length === 0) {
+      if (activeSaleTab === 'producto' && document.getElementById('composer-product-select')?.value) {
+        if (!addProductFromComposer(false)) return false;
+      } else if (
+        activeSaleTab === 'servicio' &&
+        (document.getElementById('composer-service-desc')?.value || '').trim()
+      ) {
+        if (!addServiceFromComposer(false)) return false;
+      }
     }
 
     const items = [];
-    const seenProducts = new Set();
+    const lineGrosses = [];
+    const seenKardexIds = new Set();
     let errorMsg = null;
+    const globalTaxPct = parseFloat(document.getElementById('sale-global-tax')?.value || '0') || 0;
 
     document.querySelectorAll('#sale-items-list .sale-item-row').forEach((row) => {
       if (errorMsg) return;
       const itemType = row.dataset.itemType || 'PRODUCTO';
       const qty = parseFloat(row.querySelector('.sale-row-qty')?.value || '0') || 0;
-      const price = parseFloat(row.querySelector('.sale-row-price')?.value || '0') || 0;
-      const disc = parseFloat(row.querySelector('.sale-row-discount')?.value || '0') || 0;
-      const taxPct = parseFloat(row.querySelector('.sale-row-tax')?.value || '0') || 0;
+      const rawPrice = row.querySelector('.sale-row-price')?.value;
+      const price = rawPrice === '' || rawPrice === null ? NaN : parseFloat(rawPrice);
 
       if (qty <= 0) {
-        errorMsg = 'La cantidad de cada producto o servicio debe ser mayor que cero.';
+        errorMsg = 'La cantidad de cada ítem debe ser mayor que cero.';
+        return;
+      }
+      if (Number.isNaN(price) || price < 0) {
+        errorMsg = 'Ingresa el precio (Q) en todas las líneas antes de guardar.';
+        row.querySelector('.sale-row-price')?.focus();
+        return;
+      }
+
+      const gross = Math.max(0, qty * price);
+
+      if (itemType === 'SALIDA') {
+        const kardexId = parseInt(row.querySelector('.sale-exit-kardex-id')?.value || '0', 10);
+        const productId = parseInt(row.querySelector('.sale-exit-product-id')?.value || '0', 10);
+        const desc = (row.querySelector('.sale-exit-desc-val')?.value || '').trim();
+        if (!kardexId) {
+          errorMsg = 'Salida vinculada inválida.';
+          return;
+        }
+        if (seenKardexIds.has(kardexId)) {
+          errorMsg = `La salida #${kardexId} está repetida en la venta.`;
+          return;
+        }
+        seenKardexIds.add(kardexId);
+        items.push({
+          tipo_item: 'PRODUCTO',
+          kardex_id: kardexId,
+          product_id: productId || null,
+          descripcion: desc || null,
+          quantity: qty,
+          precio_unitario: price,
+          descuento: 0,
+          impuesto_porcentaje: globalTaxPct,
+        });
+        lineGrosses.push(gross);
         return;
       }
 
       if (itemType === 'SERVICIO') {
         const desc = (row.querySelector('.sale-row-service-desc')?.value || '').trim();
         if (!desc) {
-          errorMsg = 'Ingresa la descripción de cada servicio agregado.';
+          errorMsg = 'Ingresa la descripción de cada servicio.';
           return;
         }
         items.push({
@@ -820,26 +1474,19 @@
           descripcion: desc,
           quantity: qty,
           precio_unitario: price,
-          descuento: disc,
-          impuesto_porcentaje: taxPct,
+          descuento: 0,
+          impuesto_porcentaje: globalTaxPct,
         });
+        lineGrosses.push(gross);
         return;
       }
 
-      const select = row.querySelector('.sale-row-product');
-      const prodId = parseInt(select?.value || '0', 10);
+      const prodId = parseInt(row.querySelector('.sale-row-product-id')?.value || '0', 10);
       if (!prodId) {
-        errorMsg = 'Selecciona un producto en todas las líneas de producto.';
+        errorMsg = 'Producto inválido en la lista.';
         return;
       }
-      if (seenProducts.has(prodId)) {
-        errorMsg = 'No repitas el mismo producto en varias líneas; ajusta su cantidad o piezas.';
-        return;
-      }
-      seenProducts.add(prodId);
-
-      const opt = select.options[select.selectedIndex];
-      const esMedida = opt?.dataset?.esMedida === 'true';
+      const esMedida = row.querySelector('.sale-row-es-medida')?.value === 'true';
       const alto = parseFloat(row.querySelector('.sale-row-alto')?.value || '0') || null;
       const ancho = parseFloat(row.querySelector('.sale-row-ancho')?.value || '0') || null;
       const piezas = parseFloat(row.querySelector('.sale-row-piezas')?.value || '1') || 1;
@@ -849,8 +1496,8 @@
         product_id: prodId,
         quantity: qty,
         precio_unitario: price,
-        descuento: disc,
-        impuesto_porcentaje: taxPct,
+        descuento: 0,
+        impuesto_porcentaje: globalTaxPct,
       };
       if (esMedida && alto && ancho && alto > 0 && ancho > 0) {
         payload.alto = alto;
@@ -858,14 +1505,35 @@
         payload.piezas = piezas;
       }
       items.push(payload);
+      lineGrosses.push(gross);
     });
 
     if (errorMsg || items.length === 0) {
-      if (errBox) {
-        errBox.textContent = errorMsg || 'Agrega al menos un producto o servicio a la venta.';
-        errBox.classList.remove('hidden');
-      }
+      showSaleError(errorMsg || 'Agrega al menos un producto, salida o servicio a la venta.');
       return false;
+    }
+
+    // Distribuir descuento global proporcionalmente sin exceder el importe bruto de cada línea
+    const totalGross = lineGrosses.reduce((acc, v) => acc + v, 0);
+    const rawGlobalDiscount = parseFloat(document.getElementById('sale-global-discount')?.value || '0') || 0;
+    const totalDiscount = Math.min(totalGross, Math.max(0, rawGlobalDiscount));
+
+    if (totalDiscount > 0 && totalGross > 0) {
+      let remaining = Number(totalDiscount.toFixed(2));
+      const positiveIndices = lineGrosses
+        .map((g, idx) => (g > 0 ? idx : -1))
+        .filter((idx) => idx >= 0);
+
+      positiveIndices.forEach((idx, posIdx) => {
+        const lineMax = Number(lineGrosses[idx].toFixed(2));
+        let share =
+          posIdx === positiveIndices.length - 1
+            ? remaining
+            : Number(((totalDiscount * lineGrosses[idx]) / totalGross).toFixed(2));
+        share = Math.min(lineMax, Math.max(0, Number(share.toFixed(2))));
+        items[idx].descuento = share;
+        remaining = Number((remaining - share).toFixed(2));
+      });
     }
 
     document.getElementById('sale-items-json').value = JSON.stringify(items);
@@ -875,11 +1543,50 @@
   function resetSaleForm() {
     const form = document.getElementById('sale-create-form');
     if (form) form.reset();
+
     const list = document.getElementById('sale-items-list');
     if (list) list.innerHTML = '';
-    addSaleItemRow();
+
+    const prodSel = document.getElementById('composer-product-select');
+    if (prodSel) {
+      prodSel.selectedIndex = 0;
+      onComposerProductChange(prodSel);
+    }
+
+    switchSaleTab('producto');
+    setGlobalTax(0);
+    toggleGlobalDiscount(false);
+    setPaymentMethod('EFECTIVO');
     toggleInvoiceFields();
+    updateCartUI();
     recalcSaleTotals();
+    showSaleError('');
   }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      toggleCustomerModal(false);
+    }
+  });
+
+  document.body.addEventListener('htmx:afterSwap', (event) => {
+    const targetId = event.detail?.target?.id;
+    if (targetId === 'sales-table-container' && window.htmx) {
+      htmx.ajax('GET', '/sales/pending-exits', '#pending-exits-picker');
+    } else if (targetId === 'pending-exits-picker') {
+      const root = document.querySelector('#pending-exits-picker [data-pending-count]');
+      const badge = document.getElementById('pending-exits-count');
+      if (root && badge) {
+        const count = parseInt(root.dataset.pendingCount || '0', 10);
+        badge.textContent = String(count);
+        badge.className = count > 0
+          ? 'px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 text-white'
+          : 'px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-gray-200 text-gray-700';
+      }
+      if (window.refreshLucideIcons) window.refreshLucideIcons();
+    } else if (targetId === 'sale-cliente-wrapper') {
+      if (window.refreshLucideIcons) window.refreshLucideIcons();
+    }
+  });
 </script>
 {% endblock %}

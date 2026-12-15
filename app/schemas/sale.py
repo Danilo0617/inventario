@@ -46,11 +46,35 @@ class CustomerOut(BaseModel):
     activo: bool
 
 
+class PendingExitOut(BaseModel):
+    """Salida de Kardex registrada previamente y pendiente de vincular a una venta."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    fecha: datetime
+    product_id: int
+    product_sku: str
+    product_name: str
+    unit_abbr: str
+    es_medida: bool = False
+    alto: float | None = None
+    ancho: float | None = None
+    area: float | None = None
+    almacen_id: int
+    almacen_nombre: str
+    quantity: float
+    suggested_price: float
+    tax_pct: float
+    notes: str | None = None
+
+
 class SaleItemCreate(BaseModel):
-    """Línea de producto o servicio adicional en una orden de venta."""
+    """Línea de producto, salida vinculada o servicio adicional en una orden de venta."""
 
     tipo_item: SaleItemType = "PRODUCTO"
     product_id: int | None = None
+    kardex_id: int | None = None
     descripcion: str | None = Field(default=None, max_length=255)
     quantity: float | None = Field(default=None, gt=0)
     alto: float | None = Field(default=None, gt=0)
@@ -62,13 +86,14 @@ class SaleItemCreate(BaseModel):
 
 
 class SaleItemOut(BaseModel):
-    """Detalle de una línea de producto o servicio registrada en la orden de venta."""
+    """Detalle de una línea de producto, salida vinculada o servicio registrada en la venta."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     tipo_item: str = "PRODUCTO"
     producto_id: int | None = None
+    kardex_id: int | None = None
     product_sku: str
     product_name: str
     unit_abbr: str
