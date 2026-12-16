@@ -66,3 +66,11 @@
   </div>
 </div>
 {% endblock %}
+
+{% block scripts %}
+<script>
+  if (window.location.hash && window.location.hash.includes('access_token=') && window.location.hash.includes('type=recovery')) {
+    window.location.replace('/auth/supabase-recovery' + window.location.hash);
+  }
+</script>
+{% endblock %}

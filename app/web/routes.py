@@ -49,10 +49,12 @@ from app.services.inventory_service import (
     update_product,
 )
 from app.services.password_reset_service import (
+    activate_supabase_recovery_session,
     build_reset_url,
     change_user_password,
     consume_reset_token,
     create_reset_token_for_user,
+    trigger_supabase_recovery_for_user,
     verify_active_token_for_user,
 )
 from app.services.sales_service import (
@@ -267,6 +269,39 @@ def forgot_password_submit(
     email_status: str | None = None
     dev_token: str | None = None
     dev_reset_url: str | None = None
+    supabase_recovery_sent = False
+
+    if settings.supabase_auth_enabled:
+        supabase_recovery_sent = True
+        if user is not None and user.activo and not user.bloqueado:
+            base_url = (
+                settings.public_base_url
+                if settings.public_base_url != "http://127.0.0.1:8000"
+                else str(request.base_url).rstrip("/")
+            )
+            email_sent, email_status = trigger_supabase_recovery_for_user(
+                db,
+                user,
+                redirect_to=f"{base_url}/auth/supabase-recovery",
+            )
+        return templates.TemplateResponse(
+            request=request,
+            name="forgot_password.html",
+            context={
+                "email": email.strip(),
+                "error": None,
+                "message": (
+                    "Si el correo está registrado, enviamos un enlace de recuperación a tu correo vía Supabase Auth."
+                ),
+                "email_sent": email_sent,
+                "email_status": email_status,
+                "dev_token": None,
+                "dev_reset_url": None,
+                "step_enter_key": False,
+                "supabase_recovery_sent": supabase_recovery_sent,
+                "expires_minutes": settings.reset_token_expire_minutes,
+            },
+        )
 
     if user is not None:
         raw_token, _record = create_reset_token_for_user(db, user)
@@ -299,9 +334,53 @@ def forgot_password_submit(
             "dev_token": dev_token,
             "dev_reset_url": dev_reset_url,
             "step_enter_key": True,
+            "supabase_recovery_sent": False,
             "expires_minutes": settings.reset_token_expire_minutes,
         },
     )
+
+
+@router.get("/auth/supabase-recovery", response_class=HTMLResponse)
+def supabase_recovery_page(
+    request: Request,
+    token_hash: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Any:
+    """Recibe el enlace de recuperación enviado por Supabase Auth y valida la sesión."""
+    if token_hash:
+        user = activate_supabase_recovery_session(db, token_hash=token_hash)
+        if user is not None:
+            return _issue_session_redirect(user, "/change-password")
+        return templates.TemplateResponse(
+            request=request,
+            name="supabase_recovery.html",
+            context={"error": "El enlace de recuperación es inválido o ha expirado."},
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="supabase_recovery.html",
+        context={"error": None},
+    )
+
+
+@router.post("/auth/supabase-recovery")
+def supabase_recovery_submit(
+    request: Request,
+    access_token: str = Form(...),
+    db: Session = Depends(get_db),
+) -> Any:
+    """Valida el access_token de recuperación de Supabase Auth y redirige a /change-password."""
+    user = activate_supabase_recovery_session(db, access_token=access_token)
+    if user is None:
+        return templates.TemplateResponse(
+            request=request,
+            name="supabase_recovery.html",
+            context={"error": "El enlace de recuperación es inválido, ya fue utilizado o expiró."},
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    return _issue_session_redirect(user, "/change-password")
 
 
 @router.get("/reset-password", response_class=HTMLResponse)
@@ -1467,14 +1546,26 @@ def admin_send_user_reset_email(
         )
 
     settings = get_settings()
-    email_sent, email_message = send_reset_token_email(
-        to_email=target_user.email,
-        user_name=target_user.name,
-        token=token,
-        reset_url=reset_url,
-        expires_minutes=settings.reset_token_expire_minutes,
-        generated_by_admin=True,
-    )
+    if settings.supabase_auth_enabled and not settings.smtp_configured:
+        base_url = (
+            settings.public_base_url
+            if settings.public_base_url != "http://127.0.0.1:8000"
+            else str(request.base_url).rstrip("/")
+        )
+        email_sent, email_message = trigger_supabase_recovery_for_user(
+            db,
+            target_user,
+            redirect_to=f"{base_url}/auth/supabase-recovery",
+        )
+    else:
+        email_sent, email_message = send_reset_token_email(
+            to_email=target_user.email,
+            user_name=target_user.name,
+            token=token,
+            reset_url=reset_url,
+            expires_minutes=settings.reset_token_expire_minutes,
+            generated_by_admin=True,
+        )
 
     safe_msg = html.escape(email_message)
     if email_sent:

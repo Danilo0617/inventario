@@ -192,3 +192,46 @@ def admin_delete_user(auth_user_id: str) -> None:
 
     if resp.status_code not in (200, 204, 404):
         raise SupabaseAuthError(_extract_error_message(resp))
+
+
+def send_password_recovery_email(
+    email: str,
+    redirect_to: str | None = None,
+) -> None:
+    """Solicita a Supabase Auth enviar el correo oficial de recuperación de contraseña."""
+    params = {"redirect_to": redirect_to} if redirect_to else None
+    try:
+        resp = httpx.post(
+            f"{_auth_base_url()}/recover",
+            headers=_anon_headers(),
+            params=params,
+            json={"email": email.strip().lower()},
+            timeout=_HTTP_TIMEOUT,
+        )
+    except httpx.HTTPError as exc:
+        raise SupabaseAuthError(
+            f"No se pudo conectar con Supabase Auth para recuperación: {exc}"
+        ) from exc
+
+    if resp.status_code not in (200, 204):
+        raise SupabaseAuthError(_extract_error_message(resp))
+
+
+def verify_recovery_token_hash(token_hash: str) -> dict[str, Any] | None:
+    """Verifica un token_hash de recuperación emitido por Supabase Auth (/auth/v1/verify)."""
+    cleaned = token_hash.strip()
+    if not cleaned:
+        return None
+    try:
+        resp = httpx.post(
+            f"{_auth_base_url()}/verify",
+            headers=_anon_headers(),
+            json={"token_hash": cleaned, "type": "recovery"},
+            timeout=_HTTP_TIMEOUT,
+        )
+    except httpx.HTTPError:
+        return None
+
+    if resp.status_code == 200:
+        return resp.json()
+    return None

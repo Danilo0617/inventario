@@ -15,7 +15,10 @@ from app.services.supabase_auth_service import (
     admin_create_user,
     admin_find_user_by_email,
     admin_update_user,
+    get_user_from_access_token,
+    send_password_recovery_email,
     sign_in_with_password,
+    verify_recovery_token_hash,
 )
 from app.services.user_service import find_user_by_email_or_username
 from app.utils import ensure_utc
@@ -184,6 +187,76 @@ def change_user_password(
 
     user.must_change_password = False
     invalidate_active_tokens(db, user.id)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def trigger_supabase_recovery_for_user(
+    db: Session,
+    user: Usuario,
+    redirect_to: str,
+) -> tuple[bool, str]:
+    """Asegura el usuario en auth.users y envía el correo de recuperación vía Supabase Auth."""
+    try:
+        if not user.auth_user_id:
+            existing = admin_find_user_by_email(user.email)
+            if existing is not None:
+                uid = str(existing["id"])
+            else:
+                created = admin_create_user(
+                    email=user.email,
+                    password=secrets.token_urlsafe(24),
+                    name=user.name,
+                    role=user.role,
+                    email_confirm=True,
+                )
+                uid = str(created["id"])
+            user.auth_user_id = uid
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+
+        send_password_recovery_email(email=user.email, redirect_to=redirect_to)
+        return True, "Enlace de recuperación enviado por correo vía Supabase Auth."
+    except SupabaseAuthError as exc:
+        return False, f"No se pudo enviar el correo vía Supabase Auth: {exc}"
+
+
+def activate_supabase_recovery_session(
+    db: Session,
+    *,
+    access_token: str | None = None,
+    token_hash: str | None = None,
+) -> Usuario | None:
+    """Valida el enlace/token de recuperación de Supabase y habilita /change-password."""
+    sb_user: dict | None = None
+    if token_hash and token_hash.strip():
+        verified = verify_recovery_token_hash(token_hash)
+        if isinstance(verified, dict):
+            sb_user = verified.get("user") if isinstance(verified.get("user"), dict) else verified
+    elif access_token and access_token.strip():
+        sb_user = get_user_from_access_token(access_token.strip())
+
+    if not isinstance(sb_user, dict):
+        return None
+
+    sb_uid = str(sb_user.get("id") or "").strip()
+    sb_email = str(sb_user.get("email") or "").strip().lower()
+
+    user: Usuario | None = None
+    if sb_uid:
+        user = db.scalar(select(Usuario).where(Usuario.auth_user_id == sb_uid))
+    if user is None and sb_email:
+        user = find_user_by_email_or_username(db, sb_email)
+
+    if user is None or not user.activo or user.bloqueado:
+        return None
+
+    if sb_uid and not user.auth_user_id:
+        user.auth_user_id = sb_uid
+    user.must_change_password = True
     db.add(user)
     db.commit()
     db.refresh(user)
