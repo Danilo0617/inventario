@@ -178,3 +178,105 @@ def test_supabase_auth_admin_user_lifecycle_and_password_reset(
 
     assert ("create", "carlos@daymstock.com") in calls
     assert ("delete", created_uid) in calls
+
+
+def test_supabase_password_recovery_email_and_callback(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    _enable_supabase_env(monkeypatch)
+
+    emp_uid = "55555555-5555-5555-5555-555555555555"
+    recovery_calls: list[tuple[str, str | None]] = []
+    updated_passwords: list[tuple[str, str | None]] = []
+
+    monkeypatch.setattr(password_reset_service, "admin_find_user_by_email", lambda _e: None)
+    monkeypatch.setattr(
+        password_reset_service,
+        "admin_create_user",
+        lambda email, password, name, role, email_confirm=True: {
+            "id": emp_uid,
+            "email": email,
+        },
+    )
+    monkeypatch.setattr(
+        password_reset_service,
+        "send_password_recovery_email",
+        lambda email, redirect_to=None: recovery_calls.append((email, redirect_to)),
+    )
+    monkeypatch.setattr(
+        password_reset_service,
+        "get_user_from_access_token",
+        lambda token: (
+            {"id": emp_uid, "email": "empleado@daymstock.com"}
+            if token == "sb-recovery-access-token"
+            else None
+        ),
+    )
+
+    def fake_admin_update(auth_user_id: str, **kwargs):
+        updated_passwords.append((auth_user_id, kwargs.get("password")))
+        return {"id": auth_user_id}
+
+    monkeypatch.setattr(password_reset_service, "admin_update_user", fake_admin_update)
+
+    # 1. Solicitar recuperación web -> llama a Supabase Auth /recover
+    forgot_web = client.post(
+        "/forgot-password",
+        data={"email": "empleado@daymstock.com"},
+    )
+    assert forgot_web.status_code == 200
+    assert "Supabase Auth" in forgot_web.text
+    assert "Revisa tu bandeja de entrada" in forgot_web.text
+    assert len(recovery_calls) == 1
+    assert recovery_calls[0][0] == "empleado@daymstock.com"
+    assert recovery_calls[0][1] is not None
+    assert recovery_calls[0][1].endswith("/auth/supabase-recovery")
+
+    # 2. Callback con token inválido retorna 400
+    bad_cb = client.post(
+        "/auth/supabase-recovery",
+        data={"access_token": "token-invalido"},
+        follow_redirects=False,
+    )
+    assert bad_cb.status_code == 400
+    assert "inválido" in bad_cb.text
+
+    # 3. Callback con access_token válido autentica y redirige a /change-password
+    ok_cb = client.post(
+        "/auth/supabase-recovery",
+        data={"access_token": "sb-recovery-access-token"},
+        follow_redirects=False,
+    )
+    assert ok_cb.status_code == 302
+    assert ok_cb.headers["location"] == "/change-password"
+
+    emp_user = find_user_by_email_or_username(db_session, "empleado@daymstock.com")
+    assert emp_user is not None
+    db_session.refresh(emp_user)
+    assert emp_user.must_change_password is True
+    assert emp_user.auth_user_id == emp_uid
+
+    # 4. Usuario cambia contraseña -> actualiza password en auth.users y desbloquea app
+    ch_resp = client.post(
+        "/change-password",
+        data={
+            "new_password": "nueva-clave-por-correo",
+            "confirm_password": "nueva-clave-por-correo",
+        },
+        follow_redirects=False,
+    )
+    assert ch_resp.status_code == 302
+    assert ch_resp.headers["location"] == "/"
+    assert (emp_uid, "nueva-clave-por-correo") in updated_passwords
+
+    # 5. API /api/v1/auth/forgot-password también envía vía Supabase Auth
+    forgot_api = client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": "empleado@daymstock.com"},
+    )
+    assert forgot_api.status_code == 200
+    assert forgot_api.json()["email_sent"] is True
+    assert forgot_api.json()["dev_token"] is None
+    assert len(recovery_calls) == 2

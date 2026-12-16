@@ -25,6 +25,7 @@ from app.services.password_reset_service import (
     change_user_password,
     consume_reset_token,
     create_reset_token_for_user,
+    trigger_supabase_recovery_for_user,
 )
 from app.services.user_service import authenticate_user, find_user_by_email_or_username
 
@@ -69,6 +70,27 @@ def forgot_password(
     email_sent = False
     dev_token: str | None = None
     dev_reset_url: str | None = None
+
+    if settings.supabase_auth_enabled:
+        if user is not None and user.activo and not user.bloqueado:
+            base_url = (
+                settings.public_base_url
+                if settings.public_base_url != "http://127.0.0.1:8000"
+                else str(request.base_url).rstrip("/")
+            )
+            email_sent, _email_msg = trigger_supabase_recovery_for_user(
+                db,
+                user,
+                redirect_to=f"{base_url}/auth/supabase-recovery",
+            )
+        return ForgotPasswordResponse(
+            message=(
+                "Si el correo está registrado, enviamos un enlace de recuperación a tu correo vía Supabase Auth."
+            ),
+            email_sent=email_sent,
+            dev_token=None,
+            dev_reset_url=None,
+        )
 
     if user is not None:
         raw_token, _record = create_reset_token_for_user(db, user)

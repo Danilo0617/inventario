@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "partials/logo.html" import daym_logo %}
+
+{% block title %}Validando Recuperación - DaymStock{% endblock %}
+
+{% block body %}
+<div class="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
+  {% include "partials/auth_background.html" %}
+  <div class="relative z-10 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+    <div class="bg-[#001f3f] p-8 text-center flex flex-col items-center">
+      <div class="mb-4 transform hover:scale-105 transition-transform duration-300">
+        {{ daym_logo("h-20 w-auto") }}
+      </div>
+      <h1 class="text-2xl font-bold text-white tracking-wider mb-1">Recuperación de Cuenta</h1>
+      <p class="text-blue-200 text-sm">Verificación segura con Supabase Auth</p>
+    </div>
+
+    <div class="p-8 bg-white/95 backdrop-blur-md space-y-5 text-center">
+      {% if error %}
+      <div class="bg-red-50 text-red-700 border border-red-200 p-4 rounded-xl flex items-start gap-2.5 text-sm text-left">
+        <i data-lucide="alert-circle" class="w-5 h-5 shrink-0 mt-0.5 text-red-600"></i>
+        <span>{{ error }}</span>
+      </div>
+      <a
+        href="/forgot-password"
+        class="w-full inline-flex items-center justify-center gap-2 bg-[#001f3f] hover:bg-blue-900 text-white font-bold py-3 px-4 rounded-lg transition-colors shadow-md"
+      >
+        <span>Solicitar un nuevo enlace</span>
+      </a>
+      {% else %}
+      <div id="recovery-loading-box" class="py-4 space-y-3">
+        <div class="w-12 h-12 mx-auto rounded-full bg-blue-50 text-blue-700 flex items-center justify-center">
+          <i data-lucide="shield-check" class="w-6 h-6"></i>
+        </div>
+        <p class="text-sm font-semibold text-gray-800">Verificando enlace de recuperación...</p>
+        <p class="text-xs text-gray-500">En un instante te llevaremos a crear tu nueva contraseña.</p>
+      </div>
+
+      <div id="recovery-client-error" class="hidden space-y-4">
+        <div class="bg-red-50 text-red-700 border border-red-200 p-4 rounded-xl flex items-start gap-2.5 text-sm text-left">
+          <i data-lucide="alert-circle" class="w-5 h-5 shrink-0 mt-0.5 text-red-600"></i>
+          <span id="recovery-client-error-text">El enlace de recuperación es inválido o ha expirado.</span>
+        </div>
+        <a
+          href="/forgot-password"
+          class="w-full inline-flex items-center justify-center gap-2 bg-[#001f3f] hover:bg-blue-900 text-white font-bold py-3 px-4 rounded-lg transition-colors shadow-md"
+        >
+          <span>Solicitar un nuevo enlace</span>
+        </a>
+      </div>
+
+      <form id="supabase-recovery-form" method="post" action="/auth/supabase-recovery" class="hidden">
+        <input type="hidden" name="access_token" id="supabase-recovery-token" value="" />
+      </form>
+      {% endif %}
+
+      <div class="pt-4 border-t border-gray-100 text-xs">
+        <a href="/login" class="text-gray-500 hover:text-gray-800">Volver al inicio de sesión</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if not error %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const rawHash = (window.location.hash || '').replace(/^#/, '');
+    const hashParams = new URLSearchParams(rawHash);
+    const queryParams = new URLSearchParams(window.location.search || '');
+
+    const accessToken = hashParams.get('access_token');
+    const err = hashParams.get('error') || queryParams.get('error');
+    const errDesc = hashParams.get('error_description') || queryParams.get('error_description');
+
+    if (accessToken) {
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      const tokenInput = document.getElementById('supabase-recovery-token');
+      const form = document.getElementById('supabase-recovery-form');
+      if (tokenInput && form) {
+        tokenInput.value = accessToken;
+        form.submit();
+        return;
+      }
+    }
+
+    document.getElementById('recovery-loading-box')?.classList.add('hidden');
+    const errBox = document.getElementById('recovery-client-error');
+    const errText = document.getElementById('recovery-client-error-text');
+    if (errText && (errDesc || err)) {
+      errText.textContent = errDesc || 'El enlace de recuperación es inválido o ha expirado.';
+    }
+    errBox?.classList.remove('hidden');
+  });
+</script>
+{% endif %}
+{% endblock %}
